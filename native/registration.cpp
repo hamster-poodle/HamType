@@ -1,7 +1,8 @@
 #include "common.h"
 
 namespace {
-const GUID* categories[] = { &GUID_TFCAT_TIP_KEYBOARD, &GUID_TFCAT_TIPCAP_INPUTMODECOMPARTMENT };
+const GUID* categories[] = { &GUID_TFCAT_TIP_KEYBOARD, &GUID_TFCAT_TIPCAP_INPUTMODECOMPARTMENT,
+                             &GUID_TFCAT_TIPCAP_SYSTRAYSUPPORT };
 
 std::wstring classPath() {
     wchar_t guid[40]{};
@@ -29,7 +30,7 @@ HRESULT changeProfile(bool install) {
         return err == ERROR_SUCCESS || err == ERROR_FILE_NOT_FOUND ? hr : HRESULT_FROM_WIN32(err);
     }
     const auto folder = directory();
-    const auto icon = folder + L"HamType.exe";
+    const auto icon = folder + L"HamTypeTip.dll";
     const auto com = key + L"\\InprocServer32";
     CHECK_HR(setString(key, nullptr, L"HamType"));
     CHECK_HR(setString(com, nullptr, folder + L"HamTypeTip.dll"));

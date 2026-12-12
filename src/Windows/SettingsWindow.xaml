@@ -1,0 +1,49 @@
+<Window x:Class="HamType.SettingsWindow"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  Title="HamType の設定" Width="438" SizeToContent="Height" ResizeMode="CanMinimize"
+  FontFamily="Yu Gothic UI" FontSize="15" Background="#F4F5F8" Foreground="#192438"
+  WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <ResourceDictionary Source="Buttons.xaml"/>
+  </Window.Resources>
+  <StackPanel Margin="22,18,22,22">
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,17">
+      <Image Source="{Binding Icon, RelativeSource={RelativeSource AncestorType=Window}}" Width="32" Height="32"/>
+      <TextBlock Text="設定" FontWeight="Bold" FontSize="21" VerticalAlignment="Center" Margin="10,0,0,1"/>
+    </StackPanel>
+    <CheckBox x:Name="UseContext" Content="要注意語の表記を文脈で選ぶ" Click="ChangeContext" Cursor="Hand">
+      <CheckBox.Template>
+        <ControlTemplate TargetType="CheckBox">
+          <Border Background="White" x:Name="Outline" BorderBrush="#DCE1E8" BorderThickness="1" CornerRadius="8" Padding="16,15">
+            <DockPanel>
+              <Border x:Name="Track" DockPanel.Dock="Right" Width="42" Height="23" Background="#68758A" CornerRadius="12">
+                <Ellipse x:Name="Thumb" Fill="White" Width="15" Height="15" HorizontalAlignment="Left" Margin="4,0"/>
+              </Border>
+              <ContentPresenter VerticalAlignment="Center"/>
+            </DockPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Track" Property="Background" Value="#213B59"/>
+              <Setter TargetName="Thumb" Property="HorizontalAlignment" Value="Right"/>
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outline" Property="BorderBrush" Value="#E17D49"/></Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Outline" Property="BorderBrush" Value="#BD6033"/></Trigger>
+            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Outline" Property="Opacity" Value=".55"/></Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </CheckBox.Template>
+    </CheckBox>
+    <Button x:Name="OpenWords" Margin="0,8,0,0" Padding="16,15" HorizontalContentAlignment="Stretch"
+            Click="EditWords" AutomationProperties.Name="要注意語">
+      <DockPanel>
+        <Path DockPanel.Dock="Right" Data="M0,0 L5,5 0,10" Stroke="#526176" StrokeThickness="1.6"
+              VerticalAlignment="Center" Margin="12,0,4,0"/>
+        <TextBlock DockPanel.Dock="Right" x:Name="WordCount" FontWeight="Normal" Foreground="#526176"/>
+        <TextBlock Text="要注意語"/>
+      </DockPanel>
+    </Button>
+    <TextBlock x:Name="Problem" TextWrapping="Wrap" Foreground="#AF3C27" Visibility="Collapsed" Margin="0,12,0,0"/>
+  </StackPanel>
+</Window>

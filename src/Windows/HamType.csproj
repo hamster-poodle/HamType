@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Engine/Engine.csproj" />
+    <InternalsVisibleTo Include="Window" />
     <Content Include="HamType.ico" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
 </Project>

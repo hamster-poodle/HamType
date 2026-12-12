@@ -1,10 +1,7 @@
-using System.Collections.ObjectModel;
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace HamType;
@@ -17,22 +14,12 @@ public partial class MainWindow : Window
     bool applying;
     string[] displayed = [];
     int selected = -1;
-    readonly ObservableCollection<Row> entries = [];
-    DateTime openedAt;
-    public sealed class Row
-    {
-        public string Kana { get; set; } = "";
-        public string Forms { get; set; } = "";
-    }
 
     public MainWindow(Converter engine)
     {
         composer = new(engine);
         InitializeComponent();
-        var frames = new IconBitmapDecoder(new Uri(Path.Combine(AppContext.BaseDirectory, "HamType.ico")),
-            BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnLoad).Frames;
-        Icon = frames.OrderByDescending(frame => frame.PixelWidth).First();
-        Rows.ItemsSource = entries;
+        Icon = Desktop.Face;
         timer.Tick += (_, _) => Apply(Composer.Poll);
         Pad.TextChanged += (_, _) =>
         {
@@ -158,63 +145,6 @@ public partial class MainWindow : Window
         catch (System.Runtime.InteropServices.COMException) { Copy.Content = "再試行"; }
     }
 
-    void EditWords(object sender, RoutedEventArgs e)
-    {
-        Finish();
-        Problem.Text = "";
-        entries.Clear();
-        SaveButton.IsEnabled = true;
-        openedAt = File.GetLastWriteTimeUtc(WordBook.Local);
-        try
-        {
-            foreach (var entry in WordBook.Read(WordBook.Local))
-                entries.Add(new() { Kana = entry.Reading, Forms = string.Join("、", entry.Forms) });
-        }
-        catch (Exception ex) when (WordBook.IsDataError(ex))
-        {
-            SaveButton.IsEnabled = false;
-            Problem.Text = "要注意語ファイルを読み込めません。";
-        }
-        Writing.Visibility = OpenWords.Visibility = Visibility.Collapsed;
-        Dictionary.Visibility = Visibility.Visible;
-    }
-
-    void AddRow(object sender, RoutedEventArgs e)
-    {
-        var row = new Row();
-        entries.Add(row);
-        Rows.SelectedItem = row;
-        Rows.ScrollIntoView(row);
-        Rows.CurrentCell = new(row, Rows.Columns[0]);
-        Rows.Focus();
-        Rows.BeginEdit();
-    }
-
-    void DeleteRow(object sender, RoutedEventArgs e)
-    {
-        if (Rows.SelectedItem is Row row) entries.Remove(row);
-    }
-
-    void SaveWords(object sender, RoutedEventArgs e)
-    {
-        Rows.CommitEdit(DataGridEditingUnit.Cell,true);
-        Rows.CommitEdit(DataGridEditingUnit.Row,true);
-        try
-        {
-            if (openedAt != File.GetLastWriteTimeUtc(WordBook.Local))
-                throw new InvalidDataException("別のウィンドウで更新されました。開き直してください。");
-            WordBook.Save(WordBook.Local, entries.Select(row =>
-                new Entry(row.Kana, row.Forms.Split(['、',','], StringSplitOptions.TrimEntries))));
-            CancelWords(sender,e);
-        }
-        catch (Exception ex) when (WordBook.IsDataError(ex))
-        { Problem.Text = ex is InvalidDataException ? ex.Message : "保存できませんでした。"; }
-    }
-
-    void CancelWords(object sender, RoutedEventArgs e)
-    {
-        Dictionary.Visibility = Visibility.Collapsed;
-        Writing.Visibility = OpenWords.Visibility = Visibility.Visible;
-        Pad.Focus();
-    }
+    void EditWords(object sender, RoutedEventArgs e) => Desktop.OpenWords();
+    void OpenSettings(object sender, RoutedEventArgs e) => Desktop.OpenSettings();
 }

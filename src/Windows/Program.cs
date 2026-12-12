@@ -12,10 +12,11 @@ static class Program
     static int Main(string[] args)
     {
         if (args.Length == 1 && Setup.Handles(args[0])) return Setup.Run(args[0]);
-        if (args is ["--engine"]) return Broker.Serve();
-        using var engine = new Converter();
-        var app = new Application();
-        return app.Run(new MainWindow(engine));
+        // Already-open applications may still have the old TIP mapped after an update.
+        if (args is ["--engine"]) return Broker.Serve(null);
+        if (args is ["--engine", ..])
+            return args is [_, var instance] && ulong.TryParse(instance, out var id) ? Broker.Serve(id) : 1;
+        return Desktop.Run(args);
     }
 }
 
@@ -23,25 +24,26 @@ static class Program
 // One open pipe = one composition. No text survives disconnect or goes into a log.
 static class Broker
 {
-    static readonly string Name = $"HamType.v1.{Process.GetCurrentProcess().SessionId}";
     static int clients;
-    public static int Serve()
+    public static int Serve(ulong? id)
     {
-        using var owner = new Mutex(true, @"Local\" + Name, out bool first);
+        string name = $"HamType.v1.{Process.GetCurrentProcess().SessionId}";
+        if (id.HasValue) name += $".{id}";
+        using var owner = new Mutex(true, @"Local\" + name, out bool first);
         if (!first) return 0;
         using var engine = new Converter();
-        try { Listen(engine).GetAwaiter().GetResult(); }
+        try { Listen(engine, name).GetAwaiter().GetResult(); }
         catch (IOException) { return 2; }
         return 0;
     }
 
-    static async Task Listen(Converter engine)
+    static async Task Listen(Converter engine, string name)
     {
         // Warm up the command path before making the pipe visible to the first caller.
         using (var first = new Composer(engine)) first.Step('a');
         while (true)
         {
-            var server = new NamedPipeServerStream(Name, PipeDirection.InOut,
+            var server = new NamedPipeServerStream(name, PipeDirection.InOut,
                 NamedPipeServerStream.MaxAllowedServerInstances, PipeTransmissionMode.Message,
                 PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly, 128, 32768);
             using var idle = new CancellationTokenSource(TimeSpan.FromMinutes(5));

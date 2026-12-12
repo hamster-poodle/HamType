@@ -1,5 +1,6 @@
 // Real Windows TSF document, in this process only. Does not register the test TIP or send keys to the desktop.
 #include "../native/common.h"
+#include <ctffunc.h>
 #include "TestThread.h"
 #include <iostream>
 #include <stdexcept>
@@ -11,6 +12,46 @@ static void verify(HRESULT hr, int line) {
     }
 }
 #define REQUIRE(expr) verify((expr), __LINE__)
+
+class TestMenu final : public ITfMenu {
+public:
+    std::vector<std::wstring> labels;
+    ULONG STDMETHODCALLTYPE AddRef() override { return 2; }
+    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
+        if (id != IID_IUnknown && id != IID_ITfMenu) return E_NOINTERFACE;
+        *out = static_cast<ITfMenu*>(this);
+        AddRef(); return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE AddMenuItem(UINT id, DWORD flags, HBITMAP, HBITMAP,
+            const WCHAR* name, ULONG size, ITfMenu**) override {
+        if (flags & TF_LBMENUF_SEPARATOR) return S_OK;
+        if (!id || !name) return E_INVALIDARG;
+        labels.emplace_back(name, size);
+        return S_OK;
+    }
+};
+
+static void checkMenu(ITfLangBarItemMgr* bar) {
+    ComPtr<ITfLangBarItem> item;
+    REQUIRE(bar->GetItem(GUID_LBI_INPUTMODE, &item));
+    TF_LANGBARITEMINFO info{};
+    REQUIRE(item->GetInfo(&info));
+    if (info.clsidService != serviceId || !(info.dwStyle & TF_LBI_STYLE_SHOWNINTRAY))
+        throw std::runtime_error("No HamType tray button");
+    ComPtr<ITfLangBarItemButton> button;
+    REQUIRE(item.As(&button));
+    HICON face{};
+    REQUIRE(button->GetIcon(&face));
+    if (!face) throw std::runtime_error("Missing hamster icon");
+    DestroyIcon(face);
+    TestMenu menu;
+    REQUIRE(button->InitMenu(&menu));
+    if (menu.labels != std::vector<std::wstring>{L"設定", L"要注意語", L"入力画面を開く"})
+        throw std::runtime_error("HamType menu incomplete");
+    if (button->OnMenuSelect(UINT_MAX) != E_INVALIDARG) throw std::runtime_error("Unknown menu item handled");
+    std::cout << "PASS: HamType taskbar button and menu" << std::endl;
+}
 
 class ReadText final : public ITfEditSession {
     ULONG refs = 1;
@@ -150,6 +191,9 @@ static void test(const wchar_t* path) {
         REQUIRE(tip->Activate(&host, owner));
         if (!host.keys) throw std::runtime_error("No key sink");
     }
+    ComPtr<ITfLangBarItemMgr> bar;
+    REQUIRE(tm.As(&bar));
+    checkMenu(bar.Get());
     auto key = [&](WPARAM code) {
         BOOL eaten = FALSE;
         LPARAM lp = 1 | (MapVirtualKeyW(static_cast<UINT>(code), MAPVK_VK_TO_VSC) << 16);
@@ -187,7 +231,12 @@ static void test(const wchar_t* path) {
     type("COM");
     expect(ctx.Get(), owner, L"箸を使ってそばを食べた今日はいい天気です。箸github.com");
     key(VK_RETURN);
-    if (tip) REQUIRE(tip->Deactivate());
+    if (tip) {
+        REQUIRE(tip->Deactivate());
+        ComPtr<ITfLangBarItem> item;
+        if (bar->GetItem(GUID_LBI_INPUTMODE, &item) == S_OK && item)
+            throw std::runtime_error("Stale HamType tray button");
+    }
     if (window) DestroyWindow(window);
     REQUIRE(doc->Pop(TF_POPF_ALL));
     REQUIRE(tm->Deactivate());

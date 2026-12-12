@@ -19,6 +19,9 @@ internal static class Setup
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     static extern bool InstallLayoutOrTip(string profile, uint flags);
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern bool MoveFileEx(string path, string? destination, uint flags);
+
     public static bool Handles(string argument) => argument is "--install" or "--uninstall" or "--register" or "--unregister";
 
     static void StartMenu(bool install)
@@ -53,9 +56,10 @@ internal static class Setup
     {
         foreach (string line in File.ReadLines(Path.Combine(root, Manifest)))
         {
+            if (line.Length < 67) throw new InvalidDataException(Manifest);
             string name = line[66..];
-            if (name.Length == 0 || line[64..66] != "  " || Path.IsPathRooted(name) ||
-                name.Contains(':') || name.Contains('/') || name.Split('\\').Any(p => p is "." or ".." or ""))
+            if (line[64..66] != "  " || Path.IsPathRooted(name) || name.Equals(Manifest, StringComparison.OrdinalIgnoreCase) ||
+                name.Contains(':') || name.Contains('/') || name.Split('\\').Any(p => p.Length == 0 || p.EndsWith('.') || p.EndsWith(' ')))
                 throw new InvalidDataException(Manifest);
             yield return (name, line[..64]);
         }
@@ -67,11 +71,73 @@ internal static class Setup
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
+    // Explorer and other text hosts can keep a mapped TIP until they exit. Rename
+    // changed files on the same volume instead of unregistering the active profile.
+    internal static void Update(string target, string staging, Action register)
+    {
+        if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0 ||
+            Directory.EnumerateFileSystemEntries(target, "*", SearchOption.AllDirectories)
+                .Any(p => (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0))
+            throw new InvalidDataException(target);
+        var names = StringComparer.OrdinalIgnoreCase;
+        var installed = Files(target).ToDictionary(f => f.Name, f => f.Hash, names);
+        var next = Files(staging).ToDictionary(f => f.Name, f => f.Hash, names);
+        if (!installed.ContainsKey("HamTypeTip.dll") || !installed.ContainsKey("HamType.exe"))
+            throw new InvalidDataException(Manifest);
+        foreach (var (name, hash) in installed)
+            if (Hash(Path.Combine(target, name)) != hash)
+                throw new InvalidDataException($"インストール後に変更されたファイルがあります：{name}");
+
+        string suffix = "." + Guid.NewGuid().ToString("N") + ".old";
+        var saved = new Stack<string>();
+        var placed = new Stack<string>();
+        bool registering = false;
+        try
+        {
+            foreach (string name in installed.Keys.Union(next.Keys, names).Append(Manifest))
+            {
+                if (installed.TryGetValue(name, out var old) && next.GetValueOrDefault(name) == old) continue;
+                string path = Path.Combine(target, name);
+                if (old != null || name == Manifest)
+                {
+                    File.Move(path, path + suffix);
+                    saved.Push(path);
+                }
+                if (!next.ContainsKey(name) && name != Manifest) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.Move(Path.Combine(staging, name), path);
+                placed.Push(path);
+            }
+            registering = true;
+            register();
+        }
+        catch
+        {
+            foreach (string path in placed) File.Move(path, Path.Combine(staging, Path.GetRelativePath(target, path)));
+            foreach (string path in saved) File.Move(path + suffix, path);
+            if (registering) register(); // restore the previous DLL's profile and icon
+            throw;
+        }
+        foreach (string path in saved)
+        {
+            string obsolete = path + suffix;
+            try { File.Delete(obsolete); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                const uint DelayUntilReboot = 4;
+                if (!MoveFileEx(obsolete, null, DelayUntilReboot))
+                    throw new IOException($"更新しました。使用中の旧ファイルを削除できませんでした：{obsolete}", ex);
+            }
+        }
+    }
+
     static void Install()
     {
         using var prior = Registry.LocalMachine.OpenSubKey(ComKey);
-        if (Directory.Exists(Target) || File.Exists(Target) || prior != null)
-            throw new InvalidOperationException("HamType の既存の登録またはフォルダがあります。先に登録を解除してください。");
+        bool update = Directory.Exists(Target) && File.Exists(Path.Combine(Target, Manifest)) &&
+            string.Equals(prior?.GetValue("") as string, Tip, StringComparison.OrdinalIgnoreCase);
+        if (!update && (Directory.Exists(Target) || File.Exists(Target) || prior != null))
+            throw new InvalidOperationException("既存のフォルダと HamType の登録が一致しません。");
         var source = AppContext.BaseDirectory;
         var staging = Target + "." + Guid.NewGuid().ToString("N");
         try
@@ -85,8 +151,10 @@ internal static class Setup
                 File.Copy(Path.Combine(source, name), dest);
                 if (Hash(dest) != hash) throw new InvalidDataException(name);
             }
-            foreach (string relative in new[] { "HamType.exe", "HamTypeTip.dll", @"models\mmbert.onnx", @"models\mmbert.bpe" })
+            foreach (string relative in new[] { "HamType.exe", "HamType.dll", "HamType.Engine.dll", "HamType.ico",
+                         "HamTypeTip.dll", @"models\mmbert.onnx", @"models\mmbert.bpe" })
                 if (!File.Exists(Path.Combine(staging, relative))) throw new FileNotFoundException(relative);
+            if (update) { Update(Target, staging, () => Register(true)); return; }
             Directory.Move(staging, Target);
             try { Register(true); }
             catch

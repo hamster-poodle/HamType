@@ -51,7 +51,12 @@ public sealed class WordBook
 
     public static void Save(string path, IEnumerable<Entry> rows)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(Validate(rows), Json);
+        WriteJson(path, Validate(rows));
+    }
+
+    internal static void WriteJson<T>(string path, T value)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(value, Json);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -67,6 +72,7 @@ public sealed class WordBook
     }
 
     readonly string local;
+    internal string Preferences { get; }
     DateTime localAt;
     Dictionary<string, string[]> byKana = new(StringComparer.OrdinalIgnoreCase);
     volatile string[] latin = [];
@@ -76,6 +82,7 @@ public sealed class WordBook
     public WordBook(string? local = null)
     {
         this.local = local ?? Local;
+        Preferences = ConversionSettings.PathFor(this.local);
         Refresh();
     }
 

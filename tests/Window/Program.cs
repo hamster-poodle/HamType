@@ -1,5 +1,7 @@
 using HamType;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -7,6 +9,52 @@ using System.Windows.Threading;
 
 static class TestWindow
 {
+    static void CheckUpdate(string root, string dll)
+    {
+        string target = Directory.CreateDirectory(Path.Combine(root, "installed")).FullName;
+        string stage = Directory.CreateDirectory(Path.Combine(root, "staging")).FullName;
+        string tip = Path.Combine(target, "HamTypeTip.dll");
+        string exe = Path.Combine(target, "HamType.exe");
+        string extra = Path.Combine(target, "notes.txt");
+        File.WriteAllText(extra, "keep");
+        File.Copy(dll, tip);
+        File.WriteAllText(exe, "previous");
+        File.WriteAllText(Path.Combine(stage, "HamTypeTip.dll"), "updated");
+        File.WriteAllText(Path.Combine(stage, "HamType.exe"), "updated");
+        static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+        foreach (string dir in new[] { target, stage })
+            File.WriteAllLines(Path.Combine(dir, "HamType.files"), new[] { "HamTypeTip.dll", "HamType.exe" }
+                .Select(name => $"{Hash(Path.Combine(dir, name))}  {name}"));
+
+        File.WriteAllText(exe, "custom");
+        try { Setup.Update(target, stage, () => { }); throw new Exception("Modified file replaced"); }
+        catch (InvalidDataException) { }
+        if (File.ReadAllText(exe) != "custom") throw new Exception("Lost local change");
+        File.WriteAllText(exe, "previous");
+        int calls = 0;
+        var mapped = NativeLibrary.Load(tip);
+        try
+        {
+            try
+            {
+                Setup.Update(target, stage, () =>
+                {
+                    if (++calls == 1) throw new InvalidOperationException("registration failed");
+                    if (Hash(tip) != Hash(dll)) throw new Exception("Wrong rollback DLL");
+                });
+                throw new Exception("Registration failure was lost");
+            }
+            catch (InvalidOperationException e) when (e.Message == "registration failed") { }
+        }
+        finally { NativeLibrary.Free(mapped); }
+        if (calls != 2 || File.ReadAllText(exe) != "previous") throw new Exception("Update rollback failed");
+        Setup.Update(target, stage, () => ++calls);
+        if (calls != 3 || File.ReadAllText(tip) != "updated" || File.ReadAllText(exe) != "updated" ||
+            File.ReadAllText(extra) != "keep" || Directory.GetFiles(target).Length != 4)
+            throw new Exception("Update did not preserve unrelated files");
+        Console.WriteLine("PASS: upgrade, mapped TIP rollback, modified and unrelated file preservation");
+    }
+
     [STAThread]
     static int Main(string[] args)
     {
@@ -15,6 +63,7 @@ static class TestWindow
         var temp = Directory.CreateTempSubdirectory("HamType-window-");
         try
         {
+            CheckUpdate(temp.FullName, Path.GetFullPath(Path.Combine(args[0], "..", "HamTypeTip.dll")));
             var words = new WordBook(Path.Combine(temp.FullName,"local.json"));
             using var converter = new Converter(words, Path.GetFullPath(args[0]));
             var window = new MainWindow(converter) { ShowActivated = false, ShowInTaskbar = false };
@@ -55,11 +104,43 @@ static class TestWindow
                     Type("github.com");
                     await Expect("箸を使ってそばを食べた。要注意語を登録する。github.com");
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    var config = Path.Combine(temp.FullName, "settings.json");
+                    var dictionary = Path.Combine(temp.FullName, "local.json");
+                    var settings = new SettingsWindow(config, dictionary) { ShowActivated = false, ShowInTaskbar = false };
+                    settings.Show();
+                    var toggle = (CheckBox)settings.FindName("UseContext");
+                    if (toggle.IsChecked != true) throw new Exception("Context should default to on");
+                    async Task Toggle(bool enabled)
+                    {
+                        toggle.IsChecked = enabled;
+                        toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                        if (ConversionSettings.Read(config).UseContext != enabled) throw new Exception("Setting not saved");
+                        var sentence = await converter.ConvertAsync("はしをつかってそばをたべた");
+                        if (sentence.Ranked != enabled || !sentence.Parts.Any(p => p.Forms.Contains("箸")))
+                            throw new Exception("Context switch changed manual candidates or didn't apply live");
+                    }
+                    await Toggle(false);
+                    settings.Close();
+                    settings = new SettingsWindow(config, dictionary) { ShowActivated = false, ShowInTaskbar = false };
+                    settings.Show();
+                    toggle = (CheckBox)settings.FindName("UseContext");
+                    if (toggle.IsChecked != false) throw new Exception("Setting not retained");
+                    await Toggle(true);
+                    settings.Close();
+                    var wordsWindow = new WordsWindow(dictionary) { ShowActivated = false, ShowInTaskbar = false };
+                    wordsWindow.Show();
+                    var grid = (DataGrid)wordsWindow.FindName("Rows");
+                    ((WordsWindow.Row)grid.Items[0]).Forms = "テスト用の表記";
+                    ((Button)wordsWindow.FindName("SaveButton")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    if (wordsWindow.IsVisible || (await converter.ConvertAsync("ようちゅういご")).Text != "テスト用の表記")
+                        throw new Exception("Dictionary editor did not save");
+                    await Expect("箸を使ってそばを食べた。要注意語を登録する。github.com");
+                    Console.WriteLine("PASS: settings, live reload, dictionary and editor preservation");
                     Console.WriteLine("PASS: WPF editor, candidates, automatic selection and punctuation");
                     success = 0;
                 }
                 catch (Exception ex) { Console.Error.WriteLine(ex); }
-                finally { window.Close(); }
+                finally { application.Shutdown(); }
             };
             application.Run(window);
             return success;

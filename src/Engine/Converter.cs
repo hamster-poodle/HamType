@@ -21,6 +21,8 @@ public sealed class Converter : IDisposable
     readonly BlockingCollection<Work> queue = new();
     readonly BlockingCollection<(Work Work, Frame Preview)> scoring = new();
     readonly WordBook book;
+    ConversionSettings settings = new();
+    DateTime settingsAt;
     readonly string models;
     readonly Thread worker, scorer;
     readonly TaskCompletionSource<bool> languageReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -65,6 +67,23 @@ public sealed class Converter : IDisposable
 
     public Task<Frame> ConvertAsync(string kana) => Schedule(kana).Result.Task;
 
+    // The settings UI and IME run independently. Check only for ambiguous words,
+    // on the conversion thread, so a change works without restarting the IME.
+    bool UseContext()
+    {
+        try
+        {
+            var modified = File.GetLastWriteTimeUtc(book.Preferences);
+            if (modified != settingsAt)
+            {
+                settings = ConversionSettings.Read(book.Preferences);
+                settingsAt = modified;
+            }
+        }
+        catch (Exception ex) when (WordBook.IsDataError(ex)) { }
+        return settings.UseContext;
+    }
+
     void Run()
     {
         Japanese? japanese = null;
@@ -86,7 +105,7 @@ public sealed class Converter : IDisposable
                     book.Refresh();
                     var words = japanese?.Convert(work.Kana) ?? [new(work.Kana, work.Kana)];
                     var frame = new Frame(work.Kana, book.Match(words));
-                    if (!work.Cancelled && frame.Parts.Any(p => p.Rankable))
+                    if (!work.Cancelled && frame.Parts.Any(p => p.Rankable) && UseContext())
                     {
                         work.Preview = frame;
                         scoring.Add((work, frame));

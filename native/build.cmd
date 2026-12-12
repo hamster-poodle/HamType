@@ -13,7 +13,9 @@ set "LIBS=ole32.lib oleaut32.lib advapi32.lib user32.lib uuid.lib"
 if "%2"=="diagnostics" set "FLAGS=%FLAGS% /DHAMTYPE_DIAGNOSTICS"
 if "%1"=="installed-test" goto test
 if "%1"=="test-only" goto test
-cl %FLAGS% /LD native\tip.cpp native\registration.cpp /Fe"%HAMTYPE_APP%\HamTypeTip.dll" /link /DEF:native\exports.def /IMPLIB:out\HamTypeTip.lib %LIBS%
+rc /nologo /fo out\icons.res native\icons.rc
+if errorlevel 1 exit /b 1
+cl %FLAGS% /LD native\tip.cpp native\registration.cpp out\icons.res /Fe"%HAMTYPE_APP%\HamTypeTip.dll" /link /DEF:native\exports.def /IMPLIB:out\HamTypeTip.lib %LIBS%
 if errorlevel 1 exit /b 1
 if not "%1"=="test" exit /b 0
 :test

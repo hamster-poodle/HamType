@@ -4,7 +4,7 @@
 // Each composition gets its own message pipe. Check the server image before sending a key.
 class Channel {
     HANDLE pipe = INVALID_HANDLE_VALUE;
-    std::wstring name, engine, startup, owner;
+    std::wstring name, engine, startup, owner, instance;
     ULONGLONG launched = 0;
 
     bool ensureConnected() {
@@ -31,9 +31,12 @@ public:
     Channel() {
         DWORD session = 0;
         ProcessIdToSessionId(GetCurrentProcessId(), &session);
-        name = L"\\\\.\\pipe\\HamType.v1." + std::to_wstring(session);
-        owner = L"Local\\HamType.v1." + std::to_wstring(session);
         engine = directory() + L"HamType.exe";
+        // A preview running beside an installed IME must not claim its broker.
+        instance = std::to_wstring(std::hash<std::wstring>{}(engine));
+        auto endpoint = L"HamType.v1." + std::to_wstring(session) + L"." + instance;
+        name = L"\\\\.\\pipe\\" + endpoint;
+        owner = L"Local\\" + endpoint;
     }
     ~Channel() { close(); }
     void close() {
@@ -52,7 +55,7 @@ public:
         }
         STARTUPINFOW start{sizeof(start)};
         PROCESS_INFORMATION info{};
-        std::wstring command = L"\"" + engine + L"\" --engine";
+        std::wstring command = L"\"" + engine + L"\" --engine " + instance;
         if (CreateProcessW(engine.c_str(), command.data(), nullptr, nullptr, FALSE,
                 CREATE_NO_WINDOW, nullptr, directory().c_str(), &start, &info)) {
             CloseHandle(info.hThread);

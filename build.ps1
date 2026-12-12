@@ -57,7 +57,7 @@ try {
         if ($LASTEXITCODE) { throw 'TSF test failed' }
     }
     if ($Zip) {
-        $name = 'HamType-0.1.0-preview.2-Windows-x64.zip'
+        $name = 'HamType-0.1.0-preview.3-Windows-x64.zip'
         $archive = Join-Path $PSScriptRoot $name
         $tmp = "$PSScriptRoot\out\$([guid]::NewGuid()).zip"
         $writer = [IO.Compression.ZipFile]::Open($tmp, 'Create')

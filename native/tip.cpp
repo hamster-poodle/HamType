@@ -1,26 +1,13 @@
 #include "channel.h"
+#include "tray.h"
 #include <ime.h>
 
 HMODULE module;
-static std::atomic<long> objects{0};
 
 BOOL APIENTRY DllMain(HMODULE handle, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) module = handle;
     return TRUE;
 }
-
-class Ref {
-    std::atomic<ULONG> refs{1};
-protected:
-    Ref() { ++objects; }
-    virtual ~Ref() { --objects; }
-    ULONG retain() { return ++refs; }
-    ULONG release() {
-        auto left = --refs;
-        if (!left) delete this;
-        return left;
-    }
-};
 
 static bool flag(IUnknown* owner, REFGUID id, bool fallback = false) {
     ComPtr<ITfCompartmentMgr> manager;
@@ -65,6 +52,8 @@ static bool privateInput(ITfContext* ctx, TfEditCookie ec, ITfRange* range) {
 
 class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public ITfCompositionSink, private Ref {
     ComPtr<ITfThreadMgr> manager;
+    ComPtr<ITfLangBarItemMgr> bar;
+    ComPtr<Tray> tray;
     ComPtr<ITfContext> context;
     ComPtr<ITfComposition> composition;
     TfClientId client = TF_CLIENTID_NULL;
@@ -288,11 +277,19 @@ public:
         HRESULT hr = keys->AdviseKeyEventSink(client, this, TRUE);
         if (FAILED(hr)) { Deactivate(); return hr; }
         registered = true;
+        // Some text hosts provide keystrokes but no indicator surface.
+        if (SUCCEEDED(manager.As(&bar))) {
+            tray.Attach(new (std::nothrow) Tray);
+            if (tray && FAILED(bar->AddItem(tray.Get()))) tray.Reset();
+        }
         channel.warm();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Deactivate() override {
         finish();
+        if (tray) bar->RemoveItem(tray.Get());
+        tray.Reset();
+        bar.Reset();
         ComPtr<ITfKeystrokeMgr> keys;
         if (registered && SUCCEEDED(manager.As(&keys))) keys->UnadviseKeyEventSink(client);
         registered = false;
@@ -367,4 +364,4 @@ STDAPI DllGetClassObject(REFCLSID clsid, REFIID id, void** out) {
     factory->Release();
     return hr;
 }
-STDAPI DllCanUnloadNow() { return objects == 0 ? S_OK : S_FALSE; }
+STDAPI DllCanUnloadNow() { return Ref::objects == 0 ? S_OK : S_FALSE; }

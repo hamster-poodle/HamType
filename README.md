@@ -13,7 +13,9 @@ Windows 11 x64 と Windows の日本語言語機能が必要です。ZIP はフ�
 
 - **すぐに書く**：`HamType.exe` を開き、入力欄にローマ字で打ちます。ウィンドウを閉じると文章は消えます。必要な文章は「コピー」で取り出せます。
 - **ほかのアプリで使う**：`Install.cmd` を実行し、Windows の管理者確認後に **Win + Space → HamType**。英数入力の状態なら「半角/全角」で切り替えます。対象は Windows の TSF に対応する 64 ビットのデスクトップアプリです。
-- **辞書や入力画面を開く**：インストール後はスタートメニューで `HamType` を検索します。登録を解除するときは、別の IME に切り替えて配布フォルダの `Uninstall.cmd` を実行します。
+- **更新する**：新版の ZIP を別のフォルダに展開し、`Install.cmd` を実行します。登録と要注意語は引き継がれます。更新前から開いていたアプリに新しいメニューが出ないときは、そのアプリを開き直してください。
+- **設定を開く**：HamType を選んでいるときは、タスクバーのハムスターを右クリックして **設定**、**要注意語**、**入力画面を開く** を選べます。左クリックで入力画面が開きます。隣の **H** は Windows の入力切り替えです。
+- **スタートメニューから開く**：`HamType` を検索します。入力画面の右上からも「設定」と「要注意語」を開けます。登録を解除するときは、別の IME に切り替えて配布フォルダの `Uninstall.cmd` を実行します。
 
 | 操作 | キー |
 | --- | --- |
@@ -30,7 +32,9 @@ Windows 11 x64 と Windows の日本語言語機能が必要です。ZIP はフ�
 
 英字のまま残す単語は、読みと表記を英字で登録します。初期設定では `github` と `GitHub` は打った表記を保ち、Space で切り替えられます。`github.com` と `https://` で始まる URL のピリオドはそのまま入力できます。任意の英字列は F10 で元の入力に戻せます。
 
-辞書は HamType 専用の `%LOCALAPPDATA%\HamType\words.json` です。変換モデルも同梱しています。
+「設定」の **要注意語の表記を文脈で選ぶ** は初期状態でオンです。オフにしても通常のライブ変換と Space での候補切り替えは使えます。変更は次の変換から反映されます。
+
+辞書は `%LOCALAPPDATA%\HamType\words.json`、設定は同じフォルダの `settings.json` に保存します。変換モデルも同梱しています。
 
 ## 変換の仕組み
 
@@ -45,11 +49,11 @@ Windows 11 x64 と Windows の日本語言語機能が必要です。ZIP はフ�
 PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDK を使用します。初回は [HamType の配布 ZIP](https://github.com/hamster-poodle/HamType/releases) からモデルとライセンスだけを取り出し、`prepare.ps1` がモデルのハッシュを確認します。[第三者ライセンス](THIRD_PARTY.md)。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.2-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.3-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 ```
 
-`app\` に実行ファイルを出力します。`-Test` は変換エンジン、WPF 入力欄、Windows TSF のテスト文書を使って確認します。TSF 試験ではキーの配信先をテスト内で指定し、製品 DLL、変換プロセス、文書の編集・確定を通します。
+`app\` に実行ファイルを出力します。`-Test` は変換エンジン、WPF の入力・設定・要注意語、Windows TSF のボタンとテスト文書を確認します。TSF 試験ではキーの配信先をテスト内で指定し、製品 DLL、変換プロセス、文書の編集・確定を通します。
 
 インストール済みの IME は `./native/build.cmd installed-test` で確認できます。Windows がテストプロセス内で HamType を選び、フォーカスを取得したテスト文書に、実際のキー配信経路で日本語と `github.com` を入力します。
