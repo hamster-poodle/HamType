@@ -1,8 +1,8 @@
 # HamType — ライセンス
 
-`Spelling.dll` は [KoeType](https://github.com/hamster-poodle/KoeType) の表記選択ライブラリです。`models/mmbert.onnx` と `models/mmbert.bpe` は同ライブラリ向けの [mmBERT-small](https://huggingface.co/jhu-clsp/mmBERT-small) です。[ONNX Community の INT8 版](https://huggingface.co/onnx-community/mmBERT-small-ONNX/tree/80c30b260b8c60d411beb0255f11bf52d214e483) の出力層を候補語の採点用に変更し、トークナイザーをバイナリ化したものを利用しています。配布版の `licenses/` にモデル、ONNX Runtime、.NET、Windows Desktop の各ライセンスと第三者表示を収録しています。
+`models/mmbert.onnx` と `models/mmbert.bpe` は [mmBERT-small](https://huggingface.co/jhu-clsp/mmBERT-small) です。[ONNX Community の INT8 版](https://huggingface.co/onnx-community/mmBERT-small-ONNX/tree/80c30b260b8c60d411beb0255f11bf52d214e483) の出力層を候補語の採点用に変更し、トークナイザーをバイナリ化したものを利用しています。配布版の `licenses/` にモデル、ONNX Runtime、.NET、Windows Desktop の各ライセンスと第三者表示を収録しています。
 
-## KoeType Spelling
+## 表記判定の参考実装・モデル変換元：KoeType Spelling
 
 MIT License
 

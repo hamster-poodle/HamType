@@ -73,7 +73,7 @@ public sealed class Composer(Converter converter) : IDisposable
     void Schedule(bool finish)
     {
         var s = current;
-        s.Reading = Romaji.Parse(s.Raw, finish);
+        s.Reading = Romaji.Parse(s.Raw, finish, converter.Latin);
         if (s.Job?.Kana == s.Reading.Kana) return;
         if (s.Job != null) s.Job.Cancelled = true;
         s.Job = s.Reading.Kana == s.Last.Kana && !s.Provisional
@@ -120,6 +120,7 @@ public sealed class Composer(Converter converter) : IDisposable
                 if (current.Raw.Length > 0) Seal("");
                 break;
             case '.': case '!': case '?':
+                if (Romaji.IsAddress(current.Raw + key, converter.Latin)) goto default;
                 Seal(key switch { '.' => "。", '!' => "！", _ => "？" });
                 break;
             case Hiragana: case Katakana: case Latin:

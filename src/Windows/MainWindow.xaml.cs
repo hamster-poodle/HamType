@@ -175,13 +175,6 @@ public partial class MainWindow : Window
             SaveButton.IsEnabled = false;
             Problem.Text = "要注意語ファイルを読み込めません。";
         }
-        try
-        {
-            var groups = WordBook.FromKoeType(WordBook.Shared);
-            SharedInfo.Text = groups.Length == 0 ? "" : $"KoeType から参照中　{groups.Length} 組";
-            SharedInfo.ToolTip = string.Join("\n", groups.Select(g => string.Join("・", g)));
-        }
-        catch (Exception ex) when (WordBook.IsDataError(ex)) { SharedInfo.Text = "KoeType の辞書を読み込めません。"; }
         Writing.Visibility = OpenWords.Visibility = Visibility.Collapsed;
         Dictionary.Visibility = Visibility.Visible;
     }

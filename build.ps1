@@ -1,19 +1,21 @@
 #requires -Version 7.0
 param(
-    [string]$KoeType = "$PSScriptRoot\..\KoeType\app",
+    [string]$Assets,
+    [string]$Output = 'app',
     [switch]$Test,
     [switch]$Zip
 )
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    & ./prepare.ps1 -KoeType $KoeType
-    $base = Join-Path $PSScriptRoot 'app'
+    & ./prepare.ps1 -Assets $Assets
+    $base = [IO.Path]::GetFullPath($Output, $PSScriptRoot)
     if (Get-Process -Name HamType -ErrorAction SilentlyContinue | Where-Object Path -EQ "$base\HamType.exe") {
         throw 'The build folder is in use by HamType.'
     }
     dotnet publish src/Windows/HamType.csproj -c Release -r win-x64 --self-contained true -o $base
     if ($LASTEXITCODE) { throw 'Publish failed' }
+    $env:HAMTYPE_APP = $base
     if ($Test) { & ./native/build.cmd test } else { & ./native/build.cmd }
     if ($LASTEXITCODE) { throw 'Native build failed' }
 
@@ -51,11 +53,11 @@ try {
         if ($LASTEXITCODE) { throw 'Engine test failed' }
         dotnet run --project tests/Window/Window.csproj -c Release -- "$base\models"
         if ($LASTEXITCODE) { throw 'WPF test failed' }
-        & ./out/tsf.exe
+        & ./out/tsf.exe "$base\HamTypeTip.dll"
         if ($LASTEXITCODE) { throw 'TSF test failed' }
     }
     if ($Zip) {
-        $name = 'HamType-0.1.0-preview.1-Windows-x64.zip'
+        $name = 'HamType-0.1.0-preview.2-Windows-x64.zip'
         $archive = Join-Path $PSScriptRoot $name
         $tmp = "$PSScriptRoot\out\$([guid]::NewGuid()).zip"
         $writer = [IO.Compression.ZipFile]::Open($tmp, 'Create')
@@ -81,4 +83,7 @@ try {
         [IO.File]::Move($tmp, $archive, $true)
         "$((Get-FileHash $archive).Hash)  $name" | Set-Content "$archive.sha256" -Encoding ascii
     }
-} finally { Pop-Location }
+} finally {
+    Remove-Item Env:HAMTYPE_APP -ErrorAction SilentlyContinue
+    Pop-Location
+}

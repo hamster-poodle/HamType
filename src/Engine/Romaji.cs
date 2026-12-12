@@ -59,12 +59,37 @@ public static class Romaji
         .SelectMany(s => Enumerable.Range(1, s.Length - 1).Select(i => s[..i])).ToHashSet();
 
     // Parse from the original keystrokes, so undoing the second "k" undoes っ as well.
-    public static Reading Parse(string raw, bool finish = false)
+    public static bool IsAddress(string raw, IReadOnlyList<string> latin)
     {
+        if (raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+            raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase)) return true;
+        int dot = raw.IndexOf('.');
+        return dot > 0 && latin.Contains(raw[..dot], StringComparer.OrdinalIgnoreCase);
+    }
+
+    public static Reading Parse(string raw, bool finish = false, IReadOnlyList<string>? latin = null)
+    {
+        latin ??= [];
+        if (IsAddress(raw, latin)) return new(raw, "");
         string s = raw.ToLowerInvariant();
         StringBuilder kana = new();
         for (int i = 0; i < s.Length;)
         {
+            // Reparse the raw keys when a term completes: ぎ… -> github. Continue with kana
+            // directly after the term (e.g. githubde) without switching the keyboard layout.
+            int literal = 0;
+            foreach (var term in latin)
+                if (raw.AsSpan(i).StartsWith(term, StringComparison.OrdinalIgnoreCase))
+                {
+                    literal = term.Length;
+                    break;
+                }
+            if (literal != 0)
+            {
+                kana.Append(raw.AsSpan(i, literal));
+                i += literal;
+                continue;
+            }
             char c = s[i];
             char next = i + 1 < s.Length ? s[i + 1] : '\0';
             if (c == 'n')

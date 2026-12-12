@@ -72,8 +72,8 @@ static void expect(ITfContext* ctx, TfClientId owner, const std::wstring& target
     throw std::runtime_error("unexpected text");
 }
 
-static void test() {
-    auto dll = LoadLibraryW(L"app\\HamTypeTip.dll");
+static void test(const wchar_t* path) {
+    auto dll = LoadLibraryW(path);
     if (!dll) throw std::runtime_error("TIP DLL not found");
     using GetClass = HRESULT(WINAPI*)(REFCLSID,REFIID,void**);
     auto factoryFunc = reinterpret_cast<GetClass>(GetProcAddress(dll, "DllGetClassObject"));
@@ -126,12 +126,18 @@ static void test() {
     type("HASHIWOTSUKATTESOBAWOTABETA");
     expect(ctx.Get(), owner, L"箸を使ってそばを食べた今日はいい天気です。箸箸を使ってそばを食べた");
     key(VK_ESCAPE);
+    type("GITHUB");
+    expect(ctx.Get(), owner, L"箸を使ってそばを食べた今日はいい天気です。箸github");
+    key(VK_OEM_PERIOD);
+    type("COM");
+    expect(ctx.Get(), owner, L"箸を使ってそばを食べた今日はいい天気です。箸github.com");
+    key(VK_RETURN);
     REQUIRE(tip->Deactivate());
     REQUIRE(doc->Pop(TF_POPF_ALL));
     REQUIRE(tm->Deactivate());
 }
 
-int main() {
+int wmain(int argc, wchar_t** argv) {
     // Keep the on-demand test engine in the test process's job, so it releases the build
     // directory as soon as this program exits (instead of waiting for the idle timeout).
     HANDLE group = CreateJobObjectW(nullptr, nullptr);
@@ -141,7 +147,7 @@ int main() {
         !AssignProcessToJobObject(group, GetCurrentProcess())) return 3;
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(hr)) return 2;
-    try { test(); std::cout << "PASS: native TSF composition and local model" << std::endl; }
+    try { test(argc > 1 ? argv[1] : L"app\\HamTypeTip.dll"); std::cout << "PASS: native TSF composition and local model" << std::endl; }
     catch (const std::exception& e) { std::cerr << e.what() << std::endl; return 1; }
     CoUninitialize();
     return 0;

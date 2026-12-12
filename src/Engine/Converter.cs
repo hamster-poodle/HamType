@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Text;
-using KoeType.Spelling;
 
 namespace HamType;
 
@@ -29,6 +28,7 @@ public sealed class Converter : IDisposable
     public Task<bool> Ready { get; }
     public bool HasJapanese { get; private set; }
     public bool HasModel { get; private set; }
+    internal IReadOnlyList<string> Latin => book.Latin;
     public Converter(WordBook? words = null, string? modelDir = null)
     {
         book = words ?? new WordBook();

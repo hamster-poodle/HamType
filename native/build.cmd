@@ -6,11 +6,12 @@ if not defined VCToolsInstallDir (
 )
 if not defined VCToolsInstallDir exit /b 2
 if not exist out mkdir out
-if not exist app mkdir app
+if not defined HAMTYPE_APP set "HAMTYPE_APP=app"
+if not exist "%HAMTYPE_APP%" mkdir "%HAMTYPE_APP%"
 set "FLAGS=/nologo /utf-8 /std:c++17 /EHsc /permissive- /W4 /O2 /MT /DUNICODE /D_UNICODE /Foout\\"
 set "LIBS=ole32.lib oleaut32.lib advapi32.lib user32.lib uuid.lib"
 if "%2"=="diagnostics" set "FLAGS=%FLAGS% /DHAMTYPE_DIAGNOSTICS"
-cl %FLAGS% /LD native\tip.cpp native\registration.cpp /Feapp\HamTypeTip.dll /link /DEF:native\exports.def /IMPLIB:out\HamTypeTip.lib %LIBS%
+cl %FLAGS% /LD native\tip.cpp native\registration.cpp /Fe"%HAMTYPE_APP%\HamTypeTip.dll" /link /DEF:native\exports.def /IMPLIB:out\HamTypeTip.lib %LIBS%
 if errorlevel 1 exit /b 1
 if "%1"=="test" (
   cl %FLAGS% tests\tsf.cpp /Feout\tsf.exe /link %LIBS%

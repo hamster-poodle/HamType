@@ -15,7 +15,7 @@ static class TestWindow
         var temp = Directory.CreateTempSubdirectory("HamType-window-");
         try
         {
-            var words = new WordBook(Path.Combine(temp.FullName,"local.json"), Path.Combine(temp.FullName,"shared.json"));
+            var words = new WordBook(Path.Combine(temp.FullName,"local.json"));
             using var converter = new Converter(words, Path.GetFullPath(args[0]));
             var window = new MainWindow(converter) { ShowActivated = false, ShowInTaskbar = false };
             var editor = (TextBox)window.FindName("Pad");
@@ -52,6 +52,8 @@ static class TestWindow
                     await Expect("箸を使ってそばを食べた");
                     Type(".youchuuigowotourokusuru.");
                     await Expect("箸を使ってそばを食べた。要注意語を登録する。");
+                    Type("github.com");
+                    await Expect("箸を使ってそばを食べた。要注意語を登録する。github.com");
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
                     Console.WriteLine("PASS: WPF editor, candidates, automatic selection and punctuation");
                     success = 0;

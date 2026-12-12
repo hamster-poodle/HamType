@@ -3,9 +3,6 @@
     <AssemblyName>HamType.Engine</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <Reference Include="Spelling">
-      <HintPath>../../deps/Spelling.dll</HintPath>
-    </Reference>
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.0" />
   </ItemGroup>
 </Project>

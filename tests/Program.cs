@@ -18,10 +18,7 @@ var temp = Directory.CreateTempSubdirectory("HamType-test-");
 try
 {
     string local = Path.Combine(temp.FullName,"test.json");
-    string shared = Path.Combine(temp.FullName,"shared.json");
-    File.WriteAllText(shared, """{"groups":[["橋","箸","端"],["仕様","使用"]]}""");
-    WordBook.Save(local, [new("ようちゅういご", ["要注意語"])]);
-    using var engine = new Converter(new WordBook(local, shared), Path.GetFullPath(args[0]));
+    using var engine = new Converter(new WordBook(local), Path.GetFullPath(args[0]));
     Check(await engine.Ready, $"Missing Windows IME ({engine.HasJapanese}) or model ({engine.HasModel})");
     using var session = new Composer(engine);
 
@@ -84,8 +81,22 @@ try
     session.Reset();
     Check((await Type("nihon\x01\r")).Commit == "にほん","trailing n");
     Check((await Type("HamType\x03\r")).Commit == "HamType", "literal");
+    foreach (var (raw, expected) in new[] {
+        ("github","github"), ("GitHub","GitHub"), ("github.com","github.com"),
+        ("https://github.com/a-b/Test?a=1","https://github.com/a-b/Test?a=1"),
+        ("githubde","githubで"), ("GitHubni","GitHubに"), ("gittohabu","GitHub")
+    })
+    {
+        var live = await Type(raw);
+        Console.WriteLine($"{raw} → {live.Live}");
+        Check(live.Live == expected && live.Commit == "", $"literal: {raw}");
+        Check((await Type("\r")).Commit == expected, $"confirm: {raw}");
+    }
+    Check((await Type("github ")).Live == "GitHub", "case choice");
+    session.Reset();
+    Check((await Type("github\b\bx\bub")).Live == "github", "editing English");
+    session.Reset();
     WordBook.Save(local, [new("はし", ["箸", "端"])]);
-    File.WriteAllText(shared, """{"groups":[]}""");
     var byReading = await engine.ConvertAsync("はしをつかってそばをたべた");
     Check(byReading.Ranked && byReading.Text == "箸を使ってそばを食べた", byReading.Text);
     Check((await engine.ConvertAsync("はし")).Text == "橋", "uncertain reading must retain the Windows spelling");
@@ -96,7 +107,7 @@ try
     Check((await Type("hamutaipu")).Live == "HamType", "partial JSON");
     session.Reset();
     Check(!session.Step(Composer.Poll).Pending, "stale after reset");
-    File.WriteAllText(shared, """{"groups":[["橋","箸","端"]]}""");
+    WordBook.Save(local, WordBook.Examples);
 
     List<double> step = [], score = [];
     for (int i = 0; i < 20; i++)

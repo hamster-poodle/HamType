@@ -21,6 +21,23 @@ internal static class Setup
 
     public static bool Handles(string argument) => argument is "--install" or "--uninstall" or "--register" or "--unregister";
 
+    static void StartMenu(bool install)
+    {
+        string link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "HamType.lnk");
+        string target = Path.Combine(Target, "HamType.exe");
+        if (!install && !File.Exists(link)) return;
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true)!)!;
+        dynamic shortcut = shell.CreateShortcut(link);
+        string current = shortcut.TargetPath;
+        if (File.Exists(link) && !string.Equals(current, target, StringComparison.OrdinalIgnoreCase)
+            && !(install && string.Equals(current, Environment.ProcessPath, StringComparison.OrdinalIgnoreCase))) return;
+        if (!install) { File.Delete(link); return; }
+        shortcut.TargetPath = target;
+        shortcut.WorkingDirectory = Target;
+        shortcut.IconLocation = target + ",0";
+        shortcut.Save();
+    }
+
     static void Register(bool install)
     {
         using var process = Process.Start(new ProcessStartInfo(
@@ -115,6 +132,7 @@ internal static class Setup
                 { UseShellExecute = true, Verb = "runas" })!;
             process.WaitForExit();
             if (process.ExitCode != 0) return process.ExitCode;
+            StartMenu(add);
             if (!InstallLayoutOrTip(Profile, add ? 0u : 1u) && add)
                 throw new InvalidOperationException("登録済みです。Windows の日本語キーボードに HamType を追加してください。");
             string status = add ? "Win + Space で HamType を選べます。" : "HamType の登録を解除しました。";
