@@ -69,23 +69,16 @@ static void expect(ITfContext* ctx, TfClientId owner, const std::wstring& target
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 15, QS_ALLINPUT);
     }
     std::cerr << "expected " << utf8(target) << " got " << utf8(text(ctx,owner)) << std::endl;
+    std::cerr << "test thread foreground: " << (GetForegroundWindow() == GetFocus()) << std::endl;
     throw std::runtime_error("unexpected text");
 }
 
 static void test(const wchar_t* path) {
-    auto dll = LoadLibraryW(path);
-    if (!dll) throw std::runtime_error("TIP DLL not found");
-    using GetClass = HRESULT(WINAPI*)(REFCLSID,REFIID,void**);
-    auto factoryFunc = reinterpret_cast<GetClass>(GetProcAddress(dll, "DllGetClassObject"));
-    ComPtr<IClassFactory> factory;
-    REQUIRE(factoryFunc(serviceId, IID_PPV_ARGS(&factory)));
-    ComPtr<ITfTextInputProcessor> tip;
-    REQUIRE(factory->CreateInstance(nullptr, IID_PPV_ARGS(&tip)));
-
+    bool installed = wcscmp(path, L"--installed") == 0;
     ComPtr<ITfThreadMgrEx> tm;
     REQUIRE(CoCreateInstance(CLSID_TF_ThreadMgr, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&tm)));
     TfClientId owner;
-    REQUIRE(tm->ActivateEx(&owner, TF_TMAE_NOACTIVATETIP));
+    REQUIRE(tm->ActivateEx(&owner, installed ? 0 : TF_TMAE_NOACTIVATETIP));
     ComPtr<ITfDocumentMgr> doc;
     ComPtr<ITfContext> ctx;
     TfEditCookie ec;
@@ -93,20 +86,82 @@ static void test(const wchar_t* path) {
     REQUIRE(doc->CreateContext(owner, 0, nullptr, &ctx, &ec));
     REQUIRE(doc->Push(ctx.Get()));
     REQUIRE(tm->SetFocus(doc.Get()));
+    HWND window = nullptr;
     BYTE keyboard[256]{};
     if (!SetKeyboardState(keyboard)) throw std::runtime_error("No test thread keyboard state");
     TestThread host(tm.Get());
-    REQUIRE(tip->Activate(&host, owner));
-    auto sink = host.keys;
-    if (!sink) throw std::runtime_error("No key sink");
+    ComPtr<ITfTextInputProcessor> tip;
+    ComPtr<ITfKeystrokeMgr> keyboardManager;
+    ComPtr<ITfInputProcessorProfileMgr> profiles;
+    if (installed) {
+        // Ask Windows to activate the installed COM class only within this test process.
+        REQUIRE(CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
+                                 IID_PPV_ARGS(&profiles)));
+        window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"STATIC", L"HamType · TSF test",
+            WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, 200, 280, 400, 120, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
+        if (!window) throw std::runtime_error("No test window");
+        ComPtr<ITfDocumentMgr> previous;
+        REQUIRE(tm->AssociateFocus(window, doc.Get(), &previous));
+        ShowWindow(window, SW_SHOW);
+        SetActiveWindow(window);
+        SetForegroundWindow(window);
+        SetFocus(window);
+        auto deadline = GetTickCount64() + 90000;
+        while (GetForegroundWindow() != window) {
+            auto now = GetTickCount64();
+            if (now >= deadline || !IsWindow(window)) throw std::runtime_error("Test window did not get focus");
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, static_cast<DWORD>(deadline - now), QS_ALLINPUT);
+            MSG msg{};
+            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
+        }
+        auto drainMessages = []() {
+            MSG event{};
+            while (PeekMessageW(&event, nullptr, 0, 0, PM_REMOVE)) {
+                TranslateMessage(&event);
+                DispatchMessageW(&event);
+            }
+        };
+        // Process focus/activation notifications before the first simulated keystroke.
+        drainMessages();
+        REQUIRE(profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, japanese, serviceId, profileId,
+                                          nullptr, TF_IPPMF_FORPROCESS));
+        drainMessages();
+        REQUIRE(tm->SetFocus(doc.Get()));
+        ComPtr<ITfDocumentMgr> current;
+        REQUIRE(tm->GetFocus(&current));
+        if (current.Get() != doc.Get()) throw std::runtime_error("Wrong test document");
+        REQUIRE(tm.As(&keyboardManager));
+        TF_INPUTPROCESSORPROFILE active{};
+        REQUIRE(profiles->GetActiveProfile(GUID_TFCAT_TIP_KEYBOARD, &active));
+        if (active.clsid != serviceId || active.guidProfile != profileId)
+            throw std::runtime_error("Windows did not activate HamType");
+        CLSID foreground{};
+        REQUIRE(keyboardManager->GetForeground(&foreground));
+        if (foreground != serviceId) throw std::runtime_error("HamType key sink is not active");
+        std::cout << "Windows selected HamType; TSF key sink active" << std::endl;
+    } else {
+        auto dll = LoadLibraryW(path);
+        if (!dll) throw std::runtime_error("TIP DLL not found");
+        using GetClass = HRESULT(WINAPI*)(REFCLSID,REFIID,void**);
+        auto factoryFunc = reinterpret_cast<GetClass>(GetProcAddress(dll, "DllGetClassObject"));
+        ComPtr<IClassFactory> factory;
+        REQUIRE(factoryFunc(serviceId, IID_PPV_ARGS(&factory)));
+        REQUIRE(factory->CreateInstance(nullptr, IID_PPV_ARGS(&tip)));
+        REQUIRE(tip->Activate(&host, owner));
+        if (!host.keys) throw std::runtime_error("No key sink");
+    }
     auto key = [&](WPARAM code) {
         BOOL eaten = FALSE;
-        REQUIRE(sink->OnTestKeyDown(ctx.Get(), code, 0, &eaten));
+        LPARAM lp = 1 | (MapVirtualKeyW(static_cast<UINT>(code), MAPVK_VK_TO_VSC) << 16);
+        REQUIRE(installed ? keyboardManager->TestKeyDown(code, lp, &eaten) :
+                            host.keys->OnTestKeyDown(ctx.Get(), code, lp, &eaten));
         if (!eaten) { std::cerr << "test rejected " << code << std::endl; throw std::runtime_error("test key"); }
-        REQUIRE(sink->OnKeyDown(ctx.Get(), code, 0, &eaten));
+        REQUIRE(installed ? keyboardManager->KeyDown(code, lp, &eaten) :
+                            host.keys->OnKeyDown(ctx.Get(), code, lp, &eaten));
         if (!eaten) { std::cerr << "key rejected " << code << std::endl; throw std::runtime_error("key"); }
     };
     auto type = [&](std::string_view keys) { for (char c : keys) key(static_cast<WPARAM>(c)); };
+    if (installed && GetForegroundWindow() != window) throw std::runtime_error("Test window lost focus");
     type("HASHI");
     expect(ctx.Get(), owner, L"橋");
     type("WOTSUKATTESOBAWOTABETA");
@@ -132,7 +187,8 @@ static void test(const wchar_t* path) {
     type("COM");
     expect(ctx.Get(), owner, L"箸を使ってそばを食べた今日はいい天気です。箸github.com");
     key(VK_RETURN);
-    REQUIRE(tip->Deactivate());
+    if (tip) REQUIRE(tip->Deactivate());
+    if (window) DestroyWindow(window);
     REQUIRE(doc->Pop(TF_POPF_ALL));
     REQUIRE(tm->Deactivate());
 }
@@ -140,11 +196,13 @@ static void test(const wchar_t* path) {
 int wmain(int argc, wchar_t** argv) {
     // Keep the on-demand test engine in the test process's job, so it releases the build
     // directory as soon as this program exits (instead of waiting for the idle timeout).
-    HANDLE group = CreateJobObjectW(nullptr, nullptr);
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    if (!group || !SetInformationJobObject(group, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) ||
-        !AssignProcessToJobObject(group, GetCurrentProcess())) return 3;
+    if (argc < 2 || wcscmp(argv[1], L"--installed") != 0) {
+        HANDLE group = CreateJobObjectW(nullptr, nullptr);
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        if (!group || !SetInformationJobObject(group, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) ||
+            !AssignProcessToJobObject(group, GetCurrentProcess())) return 3;
+    }
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(hr)) return 2;
     try { test(argc > 1 ? argv[1] : L"app\\HamTypeTip.dll"); std::cout << "PASS: native TSF composition and local model" << std::endl; }

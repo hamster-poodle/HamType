@@ -50,4 +50,6 @@ PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDK を
 ./build.ps1 -Test
 ```
 
-`app\` に実行ファイルを出力します。`-Test` は変換エンジン、WPF 入力欄、Windows TSF のテスト文書を使って確認します。TSF 試験ではキーの配信先をテスト内で指定し、製品 DLL、変換プロセス、文書の編集・確定を通します。管理者権限が必要な OS 登録と個別アプリの互換性は別途確認が必要です。
+`app\` に実行ファイルを出力します。`-Test` は変換エンジン、WPF 入力欄、Windows TSF のテスト文書を使って確認します。TSF 試験ではキーの配信先をテスト内で指定し、製品 DLL、変換プロセス、文書の編集・確定を通します。
+
+インストール済みの IME は `./native/build.cmd installed-test` で確認できます。Windows がテストプロセス内で HamType を選び、フォーカスを取得したテスト文書に、実際のキー配信経路で日本語と `github.com` を入力します。

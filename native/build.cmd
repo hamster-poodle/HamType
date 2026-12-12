@@ -11,9 +11,12 @@ if not exist "%HAMTYPE_APP%" mkdir "%HAMTYPE_APP%"
 set "FLAGS=/nologo /utf-8 /std:c++17 /EHsc /permissive- /W4 /O2 /MT /DUNICODE /D_UNICODE /Foout\\"
 set "LIBS=ole32.lib oleaut32.lib advapi32.lib user32.lib uuid.lib"
 if "%2"=="diagnostics" set "FLAGS=%FLAGS% /DHAMTYPE_DIAGNOSTICS"
+if "%1"=="installed-test" goto test
+if "%1"=="test-only" goto test
 cl %FLAGS% /LD native\tip.cpp native\registration.cpp /Fe"%HAMTYPE_APP%\HamTypeTip.dll" /link /DEF:native\exports.def /IMPLIB:out\HamTypeTip.lib %LIBS%
 if errorlevel 1 exit /b 1
-if "%1"=="test" (
-  cl %FLAGS% tests\tsf.cpp /Feout\tsf.exe /link %LIBS%
-  if errorlevel 1 exit /b 1
-)
+if not "%1"=="test" exit /b 0
+:test
+cl %FLAGS% tests\tsf.cpp /Feout\tsf.exe /link %LIBS%
+if errorlevel 1 exit /b 1
+if "%1"=="installed-test" out\tsf.exe --installed
