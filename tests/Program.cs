@@ -1,0 +1,119 @@
+using HamType;
+using System.Diagnostics;
+using System.Text;
+
+Console.OutputEncoding = Encoding.UTF8;
+static void Check(bool ok, string message)
+{
+    if (!ok) throw new Exception(message);
+}
+foreach (var (raw, kana) in new[] {
+    ("konnichiha","こんにちは"), ("shuppatsu","しゅっぱつ"), ("hinnyuu","ひんにゅう"),
+    ("shin'you","しんよう"), ("keikenn","けいけん"), ("kon'ya","こんや"),
+    ("kanji","かんじ"), ("maccha","まっちゃ"), ("dhi-suku","でぃーすく"),
+    ("happyou","はっぴょう"), ("ryokou","りょこう"), ("gakkou","がっこう")
+}) Check(Romaji.Parse(raw,true).Kana == kana, raw);
+
+var temp = Directory.CreateTempSubdirectory("HamType-test-");
+try
+{
+    string local = Path.Combine(temp.FullName,"test.json");
+    string shared = Path.Combine(temp.FullName,"shared.json");
+    File.WriteAllText(shared, """{"groups":[["橋","箸","端"],["仕様","使用"]]}""");
+    WordBook.Save(local, [new("ようちゅういご", ["要注意語"])]);
+    using var engine = new Converter(new WordBook(local, shared), Path.GetFullPath(args[0]));
+    Check(await engine.Ready, $"Missing Windows IME ({engine.HasJapanese}) or model ({engine.HasModel})");
+    using var session = new Composer(engine);
+
+    async Task<Update> Settle(Update state)
+    {
+        long deadline = Environment.TickCount64 + 4000;
+        string output = state.Commit;
+        while (state.Pending && Environment.TickCount64 < deadline)
+        {
+            await Task.Delay(2);
+            state = session.Step(Composer.Poll);
+            output += state.Commit;
+        }
+        Check(!state.Pending, "Unfinished conversion");
+        return state with { Commit = output };
+    }
+    async Task<Update> Type(string keys)
+    {
+        var result = session.Step(Composer.Poll);
+        string output = result.Commit;
+        foreach (var key in keys)
+        {
+            result = session.Step(key);
+            output += result.Commit;
+        }
+        return await Settle(result with { Commit = output });
+    }
+
+    foreach (var (raw, expected, rated) in new[] {
+        ("kyouhaiitennkidesu", "今日はいい天気です", false),
+        ("youchuuigowotourokusuru", "要注意語を登録する", false),
+        ("kawanouenohashiwowatari,misedehashiwotsukattesobawotabeta",
+         "川の上の橋を渡り、店で箸を使ってそばを食べた", true),
+        ("konoraiburarinoshiyouwokakuninshitekara,jissainokaihatsudeshiyoushimasu",
+         "このライブラリの仕様を確認してから、実際の開発で使用します", true)
+    })
+    {
+        var kana = Romaji.Parse(raw, true).Kana;
+        var result = await engine.ConvertAsync(kana);
+        Console.WriteLine($"{kana} → {result.Text} [mmBERT: {result.Ranked}]");
+        Check(result.Text == expected && result.Ranked == rated, "Unexpected conversion");
+        var live = await Type(raw);
+        Check(live.Live == expected, $"Live: {live.Live}");
+        Check((await Type(".")).Commit == expected + "。", "Punctuation");
+    }
+    var a = await Type("hashi");
+    Check(a.Live == "橋", a.Live);
+    var chosen = await Type(" ");
+    Check(chosen.Live == "箸", chosen.Live);
+    Check((await Type("wo")).Live.StartsWith("箸"), "manual choice not retained");
+    Check((await Type("\x1b")).Live == "", "Esc");
+    var full = await Type("hashiwotsukattesobawotabeta");
+    Console.WriteLine("Live: " + a.Live + " → " + full.Live);
+    Check(full.Live.Contains("箸"), full.Live);
+    session.Reset();
+    var rapid = await Type("kyouhaiitennkidesu.youchuuigowotourokusuru.");
+    Check(rapid.Commit == "今日はいい天気です。要注意語を登録する。", rapid.Commit);
+    Check(!session.Active, "stale composition");
+    Check((await Type("sh\b")).Live == "s", "pending consonant");
+    session.Reset();
+    Check((await Type("nihon\x01\r")).Commit == "にほん","trailing n");
+    Check((await Type("HamType\x03\r")).Commit == "HamType", "literal");
+    WordBook.Save(local, [new("はし", ["箸", "端"])]);
+    File.WriteAllText(shared, """{"groups":[]}""");
+    var byReading = await engine.ConvertAsync("はしをつかってそばをたべた");
+    Check(byReading.Ranked && byReading.Text == "箸を使ってそばを食べた", byReading.Text);
+    Check((await engine.ConvertAsync("はし")).Text == "橋", "uncertain reading must retain the Windows spelling");
+    WordBook.Save(local, [new("はむたいぷ", ["HamType"])]);
+    Check((await Type("hamutaipu")).Live == "HamType", "dictionary reload");
+    File.WriteAllText(local, "{");
+    session.Reset();
+    Check((await Type("hamutaipu")).Live == "HamType", "partial JSON");
+    session.Reset();
+    Check(!session.Step(Composer.Poll).Pending, "stale after reset");
+    File.WriteAllText(shared, """{"groups":[["橋","箸","端"]]}""");
+
+    List<double> step = [], score = [];
+    for (int i = 0; i < 20; i++)
+    {
+        session.Reset();
+        foreach (char key in "kawanouenohashiwowatari,misedehashiwotsukattesobawotabeta")
+        {
+            var start = Stopwatch.GetTimestamp();
+            session.Step(key);
+            step.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
+        }
+        var end = Stopwatch.GetTimestamp();
+        var state = await Settle(session.Step(Composer.Poll));
+        score.Add(Stopwatch.GetElapsedTime(end).TotalMilliseconds);
+        Check(state.Live.Contains("箸"), "lost rapid update");
+    }
+    Console.WriteLine($"PASS: {step.Count} keys; local Step p95 {step.Order().ElementAt((int)(step.Count*.95)):F3} ms, " +
+        $"settle median {score.Order().ElementAt(score.Count/2):F1} ms / max {score.Max():F1} ms");
+}
+finally { temp.Delete(true); }

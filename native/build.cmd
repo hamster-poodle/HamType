@@ -1,0 +1,18 @@
+@echo off
+setlocal
+cd /d "%~dp0.."
+if not defined VCToolsInstallDir (
+  for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+)
+if not defined VCToolsInstallDir exit /b 2
+if not exist out mkdir out
+if not exist app mkdir app
+set "FLAGS=/nologo /utf-8 /std:c++17 /EHsc /permissive- /W4 /O2 /MT /DUNICODE /D_UNICODE /Foout\\"
+set "LIBS=ole32.lib oleaut32.lib advapi32.lib user32.lib uuid.lib"
+if "%2"=="diagnostics" set "FLAGS=%FLAGS% /DHAMTYPE_DIAGNOSTICS"
+cl %FLAGS% /LD native\tip.cpp native\registration.cpp /Feapp\HamTypeTip.dll /link /DEF:native\exports.def /IMPLIB:out\HamTypeTip.lib %LIBS%
+if errorlevel 1 exit /b 1
+if "%1"=="test" (
+  cl %FLAGS% tests\tsf.cpp /Feout\tsf.exe /link %LIBS%
+  if errorlevel 1 exit /b 1
+)

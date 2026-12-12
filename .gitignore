@@ -1,0 +1,16 @@
+**/bin/
+**/obj/
+.vs/
+out/
+app/
+deps/
+*.user
+*.zip
+*.sha256
+*.pdb
+*.obj
+*.lib
+*.exp
+*.log
+dictionary.json
+words.json

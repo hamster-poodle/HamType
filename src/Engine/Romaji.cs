@@ -1,0 +1,110 @@
+using System.Text;
+
+namespace HamType;
+
+public readonly record struct Reading(string Kana, string Tail);
+
+public static class Romaji
+{
+    static readonly Dictionary<string, string> Table = Build();
+
+    static Dictionary<string, string> Build()
+    {
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Row(string prefix, string kana, string vowels = "aiueo")
+        {
+            for (int i = 0; i < vowels.Length; i++)
+                map[prefix + vowels[i]] = kana[i].ToString();
+        }
+        Row("", "あいうえお");
+        Row("k", "かきくけこ"); Row("g", "がぎぐげご");
+        Row("s", "さしすせそ"); Row("z", "ざじずぜぞ");
+        Row("t", "たちつてと"); Row("d", "だぢづでど");
+        Row("n", "なにぬねの"); Row("h", "はひふへほ");
+        Row("b", "ばびぶべぼ"); Row("p", "ぱぴぷぺぽ");
+        Row("m", "まみむめも"); Row("r", "らりるれろ");
+        Row("y", "やゆよ", "auo"); Row("w", "わを", "ao");
+        Row("c", "かしくせこ");
+        foreach (string p in new[] { "x", "l" })
+        {
+            Row(p, "ぁぃぅぇぉ");
+            Row(p + "y", "ゃゅょ", "auo");
+            map[p + "tu"] = map[p + "tsu"] = "っ";
+            map[p + "wa"] = "ゎ";
+            map[p + "ka"] = "ヵ"; map[p + "ke"] = "ヶ";
+        }
+        void Small(string prefix, string head, string tail, string vowels = "aiueo")
+        {
+            for (int i = 0; i < vowels.Length; i++)
+                map[prefix + vowels[i]] = head + tail[i];
+        }
+        foreach (char k in "kgsztdnhbpmr")
+            Small(k + "y", map[k + "i"], "ゃぃゅぇょ");
+        foreach (var (p, h) in new[] { ("sh","し"), ("j","じ"), ("jy","じ"), ("ch","ち"), ("cy","ち") })
+            Small(p, h, "ゃぃゅぇょ");
+        foreach (var (p, h) in new[] { ("f","ふ"), ("v","ゔ"), ("ts","つ"), ("kw","く"), ("gw","ぐ"),
+                                     ("q","く"), ("tw","と"), ("dw","ど"), ("wh","う") })
+            Small(p, h, "ぁぃぅぇぉ");
+        foreach (var (p, h) in new[] { ("th","て"), ("dh","で"), ("fy","ふ"), ("vy","ゔ") })
+            Small(p, h, "ゃぃゅぇょ");
+        map["ji"] = "じ"; map["shi"] = "し"; map["chi"] = "ち";
+        map["fu"] = "ふ"; map["vu"] = "ゔ"; map["tsu"] = "つ";
+        map["wi"] = "うぃ"; map["we"] = "うぇ"; map["ye"] = "いぇ";
+        map["-"] = "ー"; map[","] = "、"; map["["] = "「"; map["]"] = "」";
+        map["/"] = "・"; map["~"] = "〜"; map["("] = "（"; map[")"] = "）";
+        return map;
+    }
+
+    static readonly HashSet<string> Prefixes = Table.Keys
+        .SelectMany(s => Enumerable.Range(1, s.Length - 1).Select(i => s[..i])).ToHashSet();
+
+    // Parse from the original keystrokes, so undoing the second "k" undoes っ as well.
+    public static Reading Parse(string raw, bool finish = false)
+    {
+        string s = raw.ToLowerInvariant();
+        StringBuilder kana = new();
+        for (int i = 0; i < s.Length;)
+        {
+            char c = s[i];
+            char next = i + 1 < s.Length ? s[i + 1] : '\0';
+            if (c == 'n')
+            {
+                if (next == '\0' && !finish) return new(kana.ToString(), "n");
+                if (next == 'n')
+                {
+                    kana.Append('ん');
+                    i += i + 2 < s.Length && "aiueoy".Contains(s[i + 2]) ? 1 : 2;
+                    continue;
+                }
+                if (!"aiueoy".Contains(next))
+                {
+                    kana.Append('ん');
+                    i += next == '\'' ? 2 : 1;
+                    continue;
+                }
+            }
+            if ((c == next && "bcdfghjklmpqrstvwxyz".Contains(c)) ||
+                (c == 't' && s.AsSpan(i).StartsWith("tch")))
+            {
+                kana.Append('っ');
+                i++;
+                continue;
+            }
+            int n = Math.Min(4, s.Length - i);
+            while (n > 0 && !Table.ContainsKey(s.Substring(i,n))) n--;
+            if (n != 0)
+            {
+                kana.Append(Table[s.Substring(i,n)]);
+                i += n;
+            }
+            else if (!finish && s.Length - i < 4 && Prefixes.Contains(s[i..]))
+                return new(kana.ToString(), raw[i..]);
+            else
+                kana.Append(raw[i++]);
+        }
+        return new(kana.ToString(), "");
+    }
+
+    public static string Katakana(string text) =>
+        string.Concat(text.Select(c => c is >= 'ぁ' and <= 'ゖ' ? (char)(c + 0x60) : c));
+}

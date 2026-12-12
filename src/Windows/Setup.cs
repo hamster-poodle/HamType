@@ -1,0 +1,131 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Windows;
+using Microsoft.Win32;
+
+namespace HamType;
+
+// Only the machine-wide TSF registration runs elevated. Enabling the layout is per user.
+internal static class Setup
+{
+    const string Profile = "0x0411:{30EEBBF2-C632-4FD5-95D4-6D35957A0E2D}{21D17ED5-715B-455E-8567-C976F0553476}";
+    const string ComKey = @"SOFTWARE\Classes\CLSID\{30EEBBF2-C632-4FD5-95D4-6D35957A0E2D}\InprocServer32";
+    static readonly string Target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HamType");
+    static readonly string Tip = Path.Combine(Target, "HamTypeTip.dll");
+    const string Manifest = "HamType.files";
+    [DllImport("input.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    static extern bool InstallLayoutOrTip(string profile, uint flags);
+
+    public static bool Handles(string argument) => argument is "--install" or "--uninstall" or "--register" or "--unregister";
+
+    static void Register(bool install)
+    {
+        using var process = Process.Start(new ProcessStartInfo(
+            Path.Combine(Environment.SystemDirectory, "regsvr32.exe"),
+            $"{(install ? "" : "/u ")} /s \"{Tip}\"") { UseShellExecute = false })!;
+        process.WaitForExit();
+        using var key = Registry.LocalMachine.OpenSubKey(ComKey);
+        if (process.ExitCode != 0 || install != string.Equals(key?.GetValue("") as string, Tip, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Windows の入力方式を{(install ? "登録" : "解除")}できませんでした。");
+    }
+
+    static IEnumerable<(string Name, string Hash)> Files(string root)
+    {
+        foreach (string line in File.ReadLines(Path.Combine(root, Manifest)))
+        {
+            string name = line[66..];
+            if (name.Length == 0 || line[64..66] != "  " || Path.IsPathRooted(name) ||
+                name.Contains(':') || name.Contains('/') || name.Split('\\').Any(p => p is "." or ".." or ""))
+                throw new InvalidDataException(Manifest);
+            yield return (name, line[..64]);
+        }
+    }
+
+    static string Hash(string file)
+    {
+        using var stream = File.OpenRead(file);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    static void Install()
+    {
+        using var prior = Registry.LocalMachine.OpenSubKey(ComKey);
+        if (Directory.Exists(Target) || File.Exists(Target) || prior != null)
+            throw new InvalidOperationException("HamType の既存の登録またはフォルダがあります。先に登録を解除してください。");
+        var source = AppContext.BaseDirectory;
+        var staging = Target + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            Directory.CreateDirectory(staging);
+            File.Copy(Path.Combine(source, Manifest), Path.Combine(staging, Manifest));
+            foreach (var (name, hash) in Files(staging))
+            {
+                string dest = Path.Combine(staging, name);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Copy(Path.Combine(source, name), dest);
+                if (Hash(dest) != hash) throw new InvalidDataException(name);
+            }
+            foreach (string relative in new[] { "HamType.exe", "HamTypeTip.dll", @"models\mmbert.onnx", @"models\mmbert.bpe" })
+                if (!File.Exists(Path.Combine(staging, relative))) throw new FileNotFoundException(relative);
+            Directory.Move(staging, Target);
+            try { Register(true); }
+            catch
+            {
+                try { Register(false); } catch (InvalidOperationException) { }
+                using var remaining = Registry.LocalMachine.OpenSubKey(ComKey);
+                if (remaining == null) Directory.Delete(Target, true);
+                throw;
+            }
+        }
+        finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
+    }
+
+    static void Uninstall()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(ComKey);
+        if (!string.Equals(key?.GetValue("") as string, Tip, StringComparison.OrdinalIgnoreCase) || !File.Exists(Tip))
+            throw new InvalidOperationException("この HamType の登録は見つかりません。");
+        Register(false);
+        // Delete only the files installed from this distribution. Don't touch user dictionaries.
+        foreach (var (name, hash) in Files(Target))
+        {
+            string path = Path.Combine(Target, name);
+            try { if (File.Exists(path) && Hash(path) == hash) File.Delete(path); }
+            catch (IOException) { /* a running editor can still hold the DLL */ }
+        }
+        File.Delete(Path.Combine(Target, Manifest));
+        foreach (string dir in Directory.EnumerateDirectories(Target,"*",SearchOption.AllDirectories)
+                     .OrderByDescending(p => p.Length).Append(Target))
+            if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+    }
+
+    public static int Run(string action)
+    {
+        try
+        {
+            if (action == "--register") { Install(); return 0; }
+            if (action == "--unregister") { Uninstall(); return 0; }
+            bool add = action == "--install";
+            if (!add && string.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), Target, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("配布フォルダの Uninstall.cmd を実行してください。");
+            using var process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, add ? "--register" : "--unregister")
+                { UseShellExecute = true, Verb = "runas" })!;
+            process.WaitForExit();
+            if (process.ExitCode != 0) return process.ExitCode;
+            if (!InstallLayoutOrTip(Profile, add ? 0u : 1u) && add)
+                throw new InvalidOperationException("登録済みです。Windows の日本語キーボードに HamType を追加してください。");
+            string status = add ? "Win + Space で HamType を選べます。" : "HamType の登録を解除しました。";
+            if (!add && Directory.Exists(Target)) status += $"\n使用中のファイルはサインアウト後に削除できます。\n{Target}";
+            MessageBox.Show(status, "HamType");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(ex.Message, "HamType", MessageBoxButton.OK, MessageBoxImage.Error);
+            return 1;
+        }
+    }
+}
