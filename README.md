@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.6/HamType-0.1.0-preview.6-Windows-x64.zip"><img src="docs/readme/windows.svg" width="310" alt="Windows版をダウンロード（Windows 11 x64・プレビュー版・ZIP）"></a>
+  <a href="https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.7/HamType-0.1.0-preview.7-Windows-x64.zip"><img src="docs/readme/windows.svg" width="310" alt="Windows版をダウンロード（Windows 11 x64・プレビュー版・ZIP）"></a>
 </p>
 
 <p align="center">

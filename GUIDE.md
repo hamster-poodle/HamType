@@ -36,12 +36,17 @@
 | 日本語と英数を切り替える | 半角/全角（英語配列は Alt + <kbd>&#96;</kbd>） |
 | 英数にする／日本語に戻す | 無変換 / 変換、または 英数 / かな |
 | 「、」を入れて続きも文脈に含める | `,` |
-| 次の変換候補を選ぶ／前に戻す | Space / Shift + Space |
-| 次の文節・要注意語へ移る | Tab |
+| 変換する箇所が複数あるとき、最初の箇所を選ぶ | Space |
+| 選択中の箇所を前後に移す | ← / →（Shift + Tab / Tab でも移動） |
+| 選んだ箇所だけ次の候補に変える／前の候補に戻す | Space / Shift + Space |
 | ひらがな／カタカナ／元の英字にする | F6 / F7 / F10 |
 | 表示中の文字を1文字消す／未確定の文を取り消す | Backspace / Esc |
 
-**「あおい」を「葵」にしたいとき**は、`aoi` と打ち、「青い」が出たら **Space** を押します。「葵」「青井」「蒼い」「碧い」などを選べます。要注意語への登録は不要です。候補と順序はWindowsの日本語辞書によって変わります。選んだあとに `desu` と続けると「葵です」になります。
+**文の一部だけ直す**：`aoisantorenrakushiyou` と打って「青井さんと連絡しよう」と出たら、確定する前に **Space** を押します。最初は「青井」が選ばれ、まだ文字は変わりません。もう一度 **Space** を押すと「葵さんと連絡しよう」になります。
+
+選択中に **→** を押すと「葵」→「連絡」→「しよう」→「葵」の順に移ります。**←** は逆順です。別の箇所に移っても、選び直した表記は残ります。**Enter** で文全体を確定します。続けて文字を打つと文末から入力できます。
+
+**変換する箇所が1つのとき**は、**Space** 1回で次の候補に変わります。たとえば `aoi` と打つと「青い」になり、「葵」「青井」「蒼い」「碧い」などを選べます。要注意語への登録は不要です。候補と順序はWindowsの日本語辞書によって変わります。
 
 **英数に切り替えると、その時点で日本語が確定します。** 「葵」のあとで英数に切り替え、`hello` と打って日本語に戻し、`desu` と続けると「葵helloです」になります。切り替えの前にEnterを押す必要はありません。
 
@@ -79,7 +84,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.6-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.7-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -88,7 +93,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。初回は[リリース](https://github.com/hamster-poodle/HamType/releases)のWindows版ZIPを指定します。`prepare.ps1` がモデル、トークナイザー、モデルのライセンスだけを取り出し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.6-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.7-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 ```
@@ -101,7 +106,7 @@ Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Stu
 
 HamType is a Japanese input method for **Windows 11 x64** with Japanese language features. [Download the Windows ZIP](README.md), extract everything, then open **HamType.exe** in the `HamType` folder. The editor works without installation. Type `hashi` (橋), then continue with `wotsukattesobawotabeta` **without pressing Space or Enter**. The first character changes to 箸 in 箸を使ってそばを食べた. Press `.` to commit. Copy your text before closing the editor.
 
-Type `aoi` and press **Space** to change 青い to 葵 or another spelling from the Windows Japanese dictionary. **Shift + Space** goes back, and **Tab** moves to the next clause. No word registration is required.
+To correct one part of a sentence, press **Space** before committing. The first clause is selected without changing the text. Move with **← / →** or **Shift + Tab / Tab**, then use **Space** or **Shift + Space** to cycle spellings for that clause. For example, type `aoisantorenrakushiyou` and press **Space** twice to change 青井さんと連絡しよう to 葵さんと連絡しよう. **Enter** commits the whole sentence. For a single word, type `aoi` and press **Space** once to change 青い to 葵.
 
 Press **半角/全角** (US keyboard: Alt + <kbd>&#96;</kbd>) to commit the Japanese text and type directly in English. Press it again to resume Japanese after the English text. Restart apps that were open during an update to load the new input service. **Backspace** removes one displayed character: `tsu` → つ → empty, 東京 → 東, `ts` → `t`.
 

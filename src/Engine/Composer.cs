@@ -3,13 +3,16 @@ using System.Text;
 
 namespace HamType;
 
-public readonly record struct Update(string Commit, string Live, bool Pending, string Kana, string[] Options, int Selected);
+// The target is a UTF-16 range in Live, independent of the index in Options.
+public readonly record struct Update(string Commit, string Live, bool Pending, string Kana, string[] Options, int Selected,
+    int TargetStart = 0, int TargetLength = 0);
 
 // Called serially by one input context. No keystroke waits for inference. Only an explicit
 // commit/choice may briefly wait for a final reading (including a trailing single n).
 public sealed class Composer(Converter converter) : IDisposable
 {
     public const char Poll = '\0', Hiragana = '\x01', Katakana = '\x02', Latin = '\x03', Previous = '\x04';
+    public const char PreviousClause = '\x05', NextClause = '\t';
     sealed class Sentence
     {
         public string Raw = "";
@@ -24,21 +27,18 @@ public sealed class Composer(Converter converter) : IDisposable
         public Converter.Work? Job;
         public string Stop = "";
         public char Override;
-        int selected = -1;
+        int selected = -1, targetEnd;
+        bool multiple;
+        Part? target;
+        Queue<char>? requests;
         Task<string[]>? candidates;
-        int steps;
+        int firstStep;
         public bool Pending => Job != null || candidates != null;
 
-        public void Collect(int wait = 0)
+        public void Collect(Converter converter, int wait = 0, char request = Poll)
         {
-            if (candidates != null && candidates.Wait(wait))
-            {
-                var forms = candidates.Result;
-                candidates = null;
-                var part = Last.Parts[selected];
-                Last.Parts[selected] = new(part.Kana, forms, 0, forms.Length);
-                if (steps != 0) Pick(steps);
-            }
+            if (request != Poll) (requests ??= new()).Enqueue(request);
+            long deadline = Environment.TickCount64 + wait;
             if (Job != null && Job.Result.Task.Wait(wait))
             {
                 Last = Job.Result.Task.Result;
@@ -46,6 +46,23 @@ public sealed class Composer(Converter converter) : IDisposable
                 Job = null;
             }
             else if (Job?.Preview is Frame ready) { Last = ready; Provisional = true; }
+
+            // Keep Space and arrow presses in order if the analysis or a dictionary
+            // lookup is late. A subsequent Poll finishes them within the same sentence.
+            if (Last.Kana != Reading.Kana) return;
+            while (true)
+            {
+                if (candidates != null)
+                {
+                    if (!candidates.Wait((int)Math.Max(0, deadline - Environment.TickCount64))) return;
+                    var forms = candidates.Result;
+                    candidates = null;
+                    target = new(target!.Kana, forms, 0, forms.Length);
+                    if (firstStep != 0) Pick(firstStep);
+                }
+                if (requests == null || !requests.TryDequeue(out char key)) return;
+                Choose(converter, key);
+            }
         }
 
         public string Render()
@@ -114,72 +131,92 @@ public sealed class Composer(Converter converter) : IDisposable
 
         public void LeaveChoices()
         {
+            requests = null;
             candidates = null;
+            target = null;
             selected = -1;
         }
 
-        // The editor's buttons and the first Space must address the same word.
-        int FirstChoice() => Array.FindIndex(Last.Parts, p => p.Forms.Length > 1 && p.Kind != PartKind.Manual);
-        public Part? Choice()
+        (int First, bool Multiple) Targets()
         {
-            if (Last.Kana != Reading.Kana || Override != 0) return null;
-            int index = selected >= 0 ? selected : FirstChoice();
-            return index >= 0 && Last.Parts[index].Forms.Length > 1 ? Last.Parts[index] : null;
+            var parts = Last.Parts;
+            int first = Array.FindIndex(parts, p => p.Selectable);
+            return (first, first >= 0 && Array.FindIndex(parts, first + 1, p => p.Selectable) >= 0);
+        }
+
+        public (Part? Choice, int Start, int Length) Choice(int prefix)
+        {
+            if (Last.Kana != Reading.Kana || Override != 0) return default;
+            if (target == null)
+            {
+                // Before Space, one-click buttons require an unambiguous target.
+                var (first, many) = Targets();
+                if (many || first < 0 || Last.Parts[first].Forms.Length < 2) return default;
+                return (Last.Parts[first], 0, 0);
+            }
+            var choice = candidates == null ? target : null;
+            if (!multiple) return (choice, 0, 0);
+            for (int i = 0; i < selected; i++) prefix += Last.Parts[i].Value.Length;
+            return (choice, prefix, target.Value.Length);
         }
 
         void Pick(int delta)
         {
-            var part = Last.Parts[selected];
-            int count = part.Forms.Length;
-            int pick = (part.Pick + delta % count + count) % count;
-            // The background scorer may still be reading a provisional frame.
-            var parts = Last.Parts.ToArray();
-            parts[selected] = part with { Pick = pick, Kind = PartKind.Manual };
-            Last = Last with { Parts = parts };
+            int count = target!.Forms.Length;
+            int pick = (target.Pick + delta % count + count) % count;
+            target = target with { Pick = pick, Kind = PartKind.Manual };
+            // Browsing alone never changes segmentation. Only replace the chosen
+            // reading span, even if a background scorer still holds the old frame.
+            Last = Last with { Parts = [.. Last.Parts.AsSpan(0, selected), target, .. Last.Parts.AsSpan(targetEnd)] };
+            targetEnd = selected + 1;
         }
 
-        public void Choose(Converter converter, char key)
+        void Choose(Converter converter, char key)
         {
             int delta = key == Previous ? -1 : key == ' ' ? 1 : 0;
-            if (candidates != null && delta != 0) { steps += delta; return; }
-            if (Last.Kana != Reading.Kana) return;
-            var parts = Last.Parts;
-            if (selected < 0) selected = FirstChoice();
-            if (selected < 0) selected = Array.FindIndex(parts, p => p.Kind == PartKind.Phrase);
-            if (selected < 0) selected = Array.FindIndex(parts, p => p.Selectable);
-            if (selected < 0)
+            if (target != null && delta != 0)
             {
-                if (key != '\t')
-                    Override = Override switch { Hiragana => Katakana, Katakana => '\0', _ => Hiragana };
+                Pick(delta);
                 return;
             }
-            if (key == '\t')
+            var parts = Last.Parts;
+            if (selected < 0)
             {
-                do { selected = (selected + 1) % parts.Length; } while (!parts[selected].Selectable);
+                (selected, multiple) = Targets();
+                if (selected < 0)
+                {
+                    if (delta != 0)
+                        Override = Override switch { Hiragana => Katakana, Katakana => '\0', _ => Hiragana };
+                    return;
+                }
+                // First Space in a sentence selects without changing any spelling.
+                if (multiple) delta = 0;
+            }
+            if (key is NextClause or PreviousClause)
+            {
+                int direction = key == NextClause ? 1 : -1;
+                do { selected = (selected + direction + parts.Length) % parts.Length; } while (!parts[selected].Selectable);
             }
             Override = '\0';
             if (Job != null) Job.Cancelled = true;
             Job = null;
             Provisional = false;
-            candidates = null;
-            if (parts[selected].Kind != PartKind.Phrase)
+            target = parts[selected];
+            targetEnd = selected + 1;
+            if (target.Forms.Length > 1)
             {
                 if (delta != 0) Pick(delta);
                 return;
             }
 
-            // Enumerate the whole reading only on demand. Automatic conversion
-            // keeps its finer word boundaries for deletion and contextual ranking.
-            int end = selected + 1;
-            while (end < parts.Length && parts[end].Kind == PartKind.Continuation) end++;
-            var phrase = parts[selected..end];
-            string kana = string.Concat(phrase.Select(p => p.Kana));
-            string value = string.Concat(phrase.Select(p => p.Value));
-            Part clause = new(kana, [value], 0) { Kind = PartKind.Phrase };
-            Last = Last with { Parts = [.. parts[..selected], clause, .. parts[end..]] };
-            candidates = converter.Candidates(kana, value);
-            steps = delta;
-            Collect(65);
+            if (target.Kind == PartKind.Phrase)
+            {
+                while (targetEnd < parts.Length && parts[targetEnd].Kind == PartKind.Continuation) targetEnd++;
+                var phrase = parts[selected..targetEnd];
+                target = new(string.Concat(phrase.Select(p => p.Kana)), [string.Concat(phrase.Select(p => p.Value))], 0);
+            }
+            candidates = converter.Candidates(target.Kana, target.Value);
+            firstStep = delta;
         }
     }
 
@@ -216,7 +253,7 @@ public sealed class Composer(Converter converter) : IDisposable
 
     public Update Step(char key)
     {
-        if (key != '\b') current.Collect();
+        if (key != '\b') current.Collect(converter);
         switch (key)
         {
             case Poll: break;
@@ -246,10 +283,9 @@ public sealed class Composer(Converter converter) : IDisposable
                 Schedule(true);
                 current.Override = key;
                 break;
-            case ' ': case Previous: case '\t':
+            case ' ': case Previous: case NextClause: case PreviousClause:
                 Schedule(true);
-                current.Collect(75);
-                current.Choose(converter, key);
+                current.Collect(converter, 120, key);
                 break;
             default:
                 if (key < ' ' || key > '~') throw new ArgumentOutOfRangeException(nameof(key));
@@ -268,17 +304,17 @@ public sealed class Composer(Converter converter) : IDisposable
         while (sealedLines.Count != 0)
         {
             var line = sealedLines[0];
-            line.Collect((int)Math.Clamp(deadline - Environment.TickCount64, 0L, 100L));
+            line.Collect(converter, (int)Math.Clamp(deadline - Environment.TickCount64, 0L, 100L));
             if (line.Pending && key != '\r' && sealedLines.Count < 4) break;
             if (line.Job != null) line.Job.Cancelled = true;
             committed.Append(line.Render());
             sealedLines.RemoveAt(0);
         }
         foreach (var line in sealedLines) live.Append(line.Render());
+        var (choice, start, length) = current.Choice(live.Length);
         live.Append(current.Render());
-        var choice = current.Choice();
         return new(committed.ToString(), live.ToString(), current.Pending || sealedLines.Count > 0,
-            current.Reading.Kana + current.Reading.Tail, choice?.Forms ?? [], choice?.Pick ?? -1);
+            current.Reading.Kana + current.Reading.Tail, choice?.Forms ?? [], choice?.Pick ?? -1, start, length);
     }
 
     public void Dispose() => Reset();

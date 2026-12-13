@@ -60,7 +60,8 @@ class TestEdit final : public ITfEditSession {
     std::wstring_view insert;
 public:
     explicit TestEdit(ITfContext* target, std::wstring_view input = {}) : ctx(target), insert(input) {}
-    std::wstring result;
+    std::wstring result, selected, marked;
+    bool checkTarget = false;
     ITfCompartment* closeDuringRead = nullptr;
     TfClientId owner = TF_CLIENTID_NULL;
     bool beforeInsertedText = false;
@@ -95,6 +96,31 @@ public:
         ULONG n = 0;
         CHECK_HR(start->GetText(ec, 0, buffer, ARRAYSIZE(buffer), &n));
         result.assign(buffer, n);
+        if (!checkTarget) return S_OK;
+        TF_SELECTION selection{};
+        CHECK_HR(ctx->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &selection, &n));
+        if (n != 1) return E_FAIL;
+        ComPtr<ITfRange> range;
+        range.Attach(selection.range);
+        CHECK_HR(range->GetText(ec, 0, buffer, ARRAYSIZE(buffer), &n));
+        selected.assign(buffer, n);
+        ComPtr<ITfProperty> property;
+        ComPtr<IEnumTfRanges> spans;
+        ComPtr<ITfCategoryMgr> categories;
+        CHECK_HR(ctx->GetProperty(GUID_PROP_ATTRIBUTE, &property));
+        CHECK_HR(property->EnumRanges(ec, &spans, start.Get()));
+        CHECK_HR(CoCreateInstance(CLSID_TF_CategoryMgr, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&categories)));
+        ComPtr<ITfRange> span;
+        while (spans->Next(1, &span, &n) == S_OK) {
+            VARIANT value{};
+            GUID id{};
+            if (property->GetValue(ec, span.Get(), &value) == S_OK && value.vt == VT_I4)
+                categories->GetGUID(value.lVal, &id);
+            VariantClear(&value);
+            if (id != targetId) continue;
+            CHECK_HR(span->GetText(ec, 0, buffer, ARRAYSIZE(buffer), &n));
+            marked.append(buffer, n);
+        }
         return S_OK;
     }
 };
@@ -225,6 +251,21 @@ static void test(const wchar_t* path) {
     ComPtr<ITfLangBarItemMgr> bar;
     REQUIRE(tm.As(&bar));
     checkMenu(bar.Get());
+    ComPtr<ITfDisplayAttributeInfo> info;
+    if (installed) {
+        ComPtr<ITfDisplayAttributeMgr> styles;
+        REQUIRE(CoCreateInstance(CLSID_TF_DisplayAttributeMgr, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&styles)));
+        CLSID provider{};
+        REQUIRE(styles->GetDisplayAttributeInfo(targetId, &info, &provider));
+        if (!info || provider != serviceId) throw std::runtime_error("No registered HamType attribute");
+    } else {
+        ComPtr<ITfDisplayAttributeProvider> provider;
+        REQUIRE(tip.As(&provider));
+        REQUIRE(provider->GetDisplayAttributeInfo(targetId, &info));
+    }
+    TF_DISPLAYATTRIBUTE attr{};
+    REQUIRE(info->GetAttributeInfo(&attr));
+    if (!attr.fBoldLine || attr.bAttr != TF_ATTR_TARGET_CONVERTED) throw std::runtime_error("Missing highlight");
     auto accepts = [&](WPARAM code, LPARAM lp) {
         BOOL eaten = FALSE;
         REQUIRE(installed ? keyboardManager->TestKeyDown(code, lp, &eaten) :
@@ -264,6 +305,51 @@ static void test(const wchar_t* path) {
     key(VK_ESCAPE);
     expect(ctx.Get(), owner, L"");
     std::cout << "PASS: Windows dictionary alternatives for unregistered readings" << std::endl;
+    auto clause = [&](const wchar_t* value, const wchar_t* selected) {
+        TestEdit read(ctx.Get());
+        read.checkTarget = true;
+        HRESULT hr;
+        REQUIRE(ctx->RequestEditSession(owner, &read, TF_ES_READ | TF_ES_SYNC, &hr));
+        REQUIRE(hr);
+        if (read.result != value || read.selected != selected || read.marked != selected) {
+            std::cerr << utf8(read.result) << " selected [" << utf8(read.selected)
+                      << "] highlighted [" << utf8(read.marked) << "]" << std::endl;
+            throw std::runtime_error("Wrong conversion target or text");
+        }
+    };
+    type("AOISANTORENRAKUSHIYOU");
+    const auto original = L"青井さんと連絡しよう", corrected = L"葵さんと連絡しよう";
+    expect(ctx.Get(), owner, original);
+    key(VK_SPACE);
+    clause(original, L"青井");
+    key(VK_LEFT);
+    clause(original, L"しよう");
+    key(VK_LEFT);
+    clause(original, L"連絡");
+    key(VK_RIGHT);
+    key(VK_TAB);
+    clause(original, L"青井");
+    key(VK_SPACE);
+    clause(corrected, L"葵");
+    key(VK_RIGHT);
+    clause(corrected, L"連絡");
+    key(VK_RIGHT);
+    key(VK_SPACE);
+    clause(L"葵さんと連絡仕様", L"仕様");
+    keyboard[VK_SHIFT] = 0x80;
+    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift down");
+    key(VK_SPACE);
+    key(VK_TAB);
+    keyboard[VK_SHIFT] = 0;
+    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift up");
+    clause(corrected, L"連絡");
+    key(VK_LEFT);
+    type("NE");
+    expect(ctx.Get(), owner, L"葵さんと連絡しようね");
+    clause(L"葵さんと連絡しようね", L"");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
+    std::cout << "PASS: TSF clause selection, arrows, wrap, independent corrections and resume" << std::endl;
     type("HASHI");
     expect(ctx.Get(), owner, L"橋");
     type("WOTSUKATTESOBAWOTABETA");
@@ -292,7 +378,7 @@ static void test(const wchar_t* path) {
     const auto before = text(ctx.Get(), owner);
     auto english = [&]() {
         expectCommitted(ctx.Get());
-        const int direct[] = {'A', '1', VK_SPACE, VK_OEM_PERIOD, VK_BACK, VK_RETURN, VK_ESCAPE};
+        const int direct[] = {'A', '1', VK_SPACE, VK_OEM_PERIOD, VK_BACK, VK_RETURN, VK_ESCAPE, VK_LEFT, VK_RIGHT};
         for (int vk : direct)
             if (accepts(vk, 1)) throw std::runtime_error("Intercepted English input");
     };
@@ -370,6 +456,19 @@ static void test(const wchar_t* path) {
     expect(ctx.Get(), owner, start + L"葵hello worldです後");
     expectCommitted(ctx.Get());
     std::cout << "PASS: external switch while locked, mixed input before existing suffix" << std::endl;
+    const auto prefix = start + L"葵hello worldです";
+    type("AOISANTORENRAKUSHIYOU");
+    key(VK_SPACE);
+    key(VK_SPACE);
+    clause((prefix + corrected + L"後").c_str(), L"葵");
+    key(VK_IME_OFF);
+    english();
+    clause((prefix + corrected + L"後").c_str(), L"");
+    TestEdit after(ctx.Get(), L"!");
+    REQUIRE(ctx->RequestEditSession(owner, &after, TF_ES_READWRITE | TF_ES_SYNC, &written));
+    REQUIRE(written);
+    expect(ctx.Get(), owner, prefix + corrected + L"!後");
+    std::cout << "PASS: IME off restores caret after the sentence, not the selected name" << std::endl;
     if (tip) {
         REQUIRE(tip->Deactivate());
         ComPtr<ITfLangBarItem> item;

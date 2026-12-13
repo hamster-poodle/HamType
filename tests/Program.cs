@@ -100,6 +100,42 @@ try
         "Other unregistered readings must have dictionary choices");
     session.Reset();
     Console.WriteLine("PASS: Windows dictionary alternatives, phrase boundaries, reverse cycle and manual spelling");
+    static void Focus(Update state, string text, string target, int start)
+    {
+        Check(state.Live == text && state.Commit == "" && state.TargetStart == start &&
+            state.TargetLength == target.Length && state.Live.Substring(start, target.Length) == target &&
+            state.Selected >= 0 && state.Options[state.Selected] == target,
+            $"Expected {target} at {start} in {text}, got {state.Live} [{state.TargetStart},{state.TargetLength}]");
+    }
+    const string keys = "aoisantorenrakushiyou";
+    const string original = "青井さんと連絡しよう", corrected = "葵さんと連絡しよう";
+    var initial = await Type(keys);
+    Check(initial.Live == original && initial.TargetLength == 0 && initial.Options.Length == 0, "Premature target");
+    var name = await Type(" ");
+    Focus(name, original, "青井", 0);
+    Check(name.Options.Contains("葵") && !name.Options.Contains("仕様"), "Wrong first candidates");
+    Focus(await Type("\u0005"), original, "しよう", 7);
+    Focus(await Type("\u0005"), original, "連絡", 5);
+    Focus(await Type("\t\t "), corrected, "葵", 0);
+    Focus(await Type("\t"), corrected, "連絡", 4);
+    Focus(await Type("\t "), "葵さんと連絡仕様", "仕様", 6);
+    Focus(await Type("\t"), "葵さんと連絡仕様", "葵", 0);
+    Focus(await Type("\u0005\u0004"), corrected, "しよう", 6);
+    Focus(await Type("\t"), corrected, "葵", 0);
+    var committed = await Type("\r");
+    Check(committed.Commit == corrected && committed.TargetLength == 0 && !session.Active, "Confirm from first clause");
+    var continued = await Type(keys + "  ne");
+    Check(continued.Live == corrected + "ね" && continued.TargetLength == 0, $"Continued input: {continued.Live}");
+    session.Reset();
+    Focus(await Type("aoisantoaoisann \t "), "青井さんと葵さん", "葵", 5);
+    Focus(await Type("\u0005 "), "葵さんと葵さん", "葵", 0);
+    Focus(await Type("\t\u0004"), "葵さんと青井さん", "青井", 4);
+    Check((await Type("ne")).Live == "葵さんと青井さんね", "Lost the honorific between two corrections");
+    session.Reset();
+    Focus(await Type("hashitohashi "), "橋と橋", "橋", 0);
+    Focus(await Type(" \t "), "箸と箸", "箸", 2);
+    Check((await Type("\r")).Commit == "箸と箸", "Two registered words");
+    Console.WriteLine("PASS: choose by position, wrap in either direction, preserve independent choices and continuation");
     Check((await Type("sh\b")).Live == "s", "pending consonant");
     session.Reset();
     foreach (var (raw, before, after) in new[] {

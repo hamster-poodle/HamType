@@ -1,5 +1,6 @@
 #include "channel.h"
 #include "tray.h"
+#include "attribute.h"
 #include <ime.h>
 
 HMODULE module;
@@ -51,7 +52,7 @@ static bool privateInput(ITfContext* ctx, TfEditCookie ec, ITfRange* range) {
 }
 
 class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public ITfCompositionSink,
-                  public ITfCompartmentEventSink, private Ref {
+                  public ITfCompartmentEventSink, public ITfDisplayAttributeProvider, private Ref {
     ComPtr<ITfThreadMgr> manager;
     ComPtr<ITfLangBarItemMgr> bar;
     ComPtr<Tray> tray;
@@ -61,6 +62,8 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
     bool japaneseMode = true;
     ComPtr<ITfContext> context;
     ComPtr<ITfComposition> composition;
+    ComPtr<ITfRange> target;
+    TfGuidAtom targetAtom = TF_INVALID_GUIDATOM;
     TfClientId client = TF_CLIENTID_NULL;
     HWND timer = nullptr;
     Channel channel;
@@ -115,6 +118,7 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
         if (timer) KillTimer(timer, 1);
         commitPending = false;
         channel.close();
+        target.Reset();
         context.Reset();
         composition.Reset();
         shown.clear();
@@ -137,14 +141,14 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
         if (!busy && hr != S_OK) clear();
     }
 
-    HRESULT edit(ITfContext* target, wchar_t key) {
-        if (busy || !target) return E_FAIL;
+    HRESULT edit(ITfContext* ctx, wchar_t key) {
+        if (busy || !ctx) return E_FAIL;
         ComPtr<Edit> session;
-        session.Attach(new (std::nothrow) Edit(this, target, key));
+        session.Attach(new (std::nothrow) Edit(this, ctx, key));
         if (!session) return E_OUTOFMEMORY;
         HRESULT status = E_FAIL;
         busy = true;
-        HRESULT request = target->RequestEditSession(client, session.Get(), TF_ES_SYNC | TF_ES_READWRITE, &status);
+        HRESULT request = ctx->RequestEditSession(client, session.Get(), TF_ES_SYNC | TF_ES_READWRITE, &status);
         busy = false;
         if (request != S_OK) DIAG(request);
         if (status != S_OK) DIAG(status);
@@ -160,46 +164,86 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
         return S_OK;
     }
 
+    void highlight(TfEditCookie cookie, bool enabled) {
+        ComPtr<ITfProperty> style;
+        if (!target || !context || targetAtom == TF_INVALID_GUIDATOM ||
+            FAILED(context->GetProperty(GUID_PROP_ATTRIBUTE, &style)) || !style) return;
+        if (enabled) {
+            VARIANT value{};
+            value.vt = VT_I4;
+            value.lVal = targetAtom;
+            style->SetValue(cookie, target.Get(), &value);
+        } else style->Clear(cookie, target.Get());
+    }
+
     HRESULT end(TfEditCookie cookie) {
+        highlight(cookie, false);
         ComPtr<ITfComposition> active = std::move(composition);
+        target.Reset();
         shown.clear();
         return active ? active->EndComposition(cookie) : S_OK;
     }
 
-    HRESULT replace(TfEditCookie cookie, std::wstring_view value) {
-        if (value == shown) return S_OK;
+    // Only edit while the host still has our caret or our exact clause selected.
+    bool ownsSelection(ITfContext* ctx, TfEditCookie cookie) {
+        TF_SELECTION selection{};
+        ULONG count = 0;
+        if (FAILED(ctx->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selection, &count)) || !count) return false;
+        ComPtr<ITfRange> current;
+        current.Attach(selection.range);
+        BOOL start = FALSE, end = FALSE;
+        if (target) {
+            current->IsEqualStart(cookie, target.Get(), TF_ANCHOR_START, &start);
+            current->IsEqualEnd(cookie, target.Get(), TF_ANCHOR_END, &end);
+        } else {
+            ComPtr<ITfRange> range;
+            current->IsEmpty(cookie, &start);
+            if (SUCCEEDED(composition->GetRange(&range)))
+                current->IsEqualStart(cookie, range.Get(), TF_ANCHOR_END, &end);
+        }
+        return start && end;
+    }
+
+    HRESULT replace(TfEditCookie cookie, std::wstring_view value, LONG start = 0, LONG length = 0) {
+        if (value == shown && !target && !length) return S_OK;
         ComPtr<ITfRange> range;
         CHECK_HR(composition->GetRange(&range));
-        CHECK_HR(range->SetText(cookie, 0, value.data(), static_cast<LONG>(value.size())));
-        shown = value;
-        CHECK_HR(range->Collapse(cookie, TF_ANCHOR_END));
-        TF_SELECTION selection{range.Get(), {TF_AE_NONE, FALSE}};
-        return context ? context->SetSelection(cookie, 1, &selection) : TF_E_DISCONNECTED;
+        highlight(cookie, false);
+        target.Reset();
+        if (value != shown) {
+            CHECK_HR(range->SetText(cookie, 0, value.data(), static_cast<LONG>(value.size())));
+            shown = value;
+        }
+        // A clause change may move just the selection. Enter must still restore
+        // the caret to the sentence end even if no character changed.
+        if (length) {
+            LONG moved = 0, tail = start + length - static_cast<LONG>(value.size());
+            CHECK_HR(range->ShiftStart(cookie, start, &moved, nullptr));
+            if (moved != start) return E_FAIL;
+            CHECK_HR(range->ShiftEnd(cookie, tail, &moved, nullptr));
+            if (moved != tail) return E_FAIL;
+        } else CHECK_HR(range->Collapse(cookie, TF_ANCHOR_END));
+        TF_SELECTION selection{range.Get(), {length ? TF_AE_END : TF_AE_NONE, FALSE}};
+        if (!context) return TF_E_DISCONNECTED;
+        CHECK_HR(context->SetSelection(cookie, 1, &selection));
+        if (length && composition) {
+            target = range;
+            highlight(cookie, true);
+        }
+        return S_OK;
     }
 
     HRESULT apply(ITfContext* ctx, TfEditCookie cookie, wchar_t key) {
         if (key == Flush) {
+            if (target && ownsSelection(ctx, cookie)) replace(cookie, shown);
             end(cookie);
             clear();
             return S_OK;
         }
         if (!canEdit(ctx)) { end(cookie); clear(); return S_FALSE; }
-        if (composition) {
-            // Never rewrite a range after the user has moved the caret.
-            ComPtr<ITfRange> range;
-            TF_SELECTION selection{};
-            ULONG count = 0;
-            BOOL caret = FALSE, atEnd = FALSE;
-            if (SUCCEEDED(ctx->GetSelection(cookie, TF_DEFAULT_SELECTION, 1, &selection, &count)) && count == 1) {
-                selection.range->IsEmpty(cookie, &caret);
-                if (SUCCEEDED(composition->GetRange(&range)))
-                    selection.range->IsEqualStart(cookie, range.Get(), TF_ANCHOR_END, &atEnd);
-                selection.range->Release();
-            }
-            if (!caret || !atEnd) {
-                end(cookie); clear();
-                if (key < L'!' || key > L'~') return S_FALSE;
-            }
+        if (composition && !ownsSelection(ctx, cookie)) {
+            end(cookie); clear();
+            if (key < L'!' || key > L'~') return S_FALSE;
         }
         if (!composition) {
             if (!key) { clear(); return S_FALSE; }
@@ -222,7 +266,7 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
             CHECK_HR(insert->InsertTextAtSelection(cookie, TF_IAS_QUERYONLY, nullptr, 0, &next));
             CHECK_HR(begin(ctx, cookie, next.Get()));
         }
-        HRESULT hr = replace(cookie, reply.live);
+        HRESULT hr = replace(cookie, reply.live, reply.start, reply.length);
         if (FAILED(hr)) { end(cookie); clear(); return hr; }
         if (reply.pending) SetTimer(timer, 1, 15, nullptr);
         else KillTimer(timer, 1);
@@ -236,7 +280,9 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
         if (composition) {
             switch (vk) {
                 case VK_BACK: return L'\b';
-                case VK_TAB: return L'\t';
+                case VK_TAB: return GetKeyState(VK_SHIFT) < 0 ? 5 : L'\t';
+                case VK_LEFT: return target && GetKeyState(VK_SHIFT) >= 0 ? 5 : Flush;
+                case VK_RIGHT: return target && GetKeyState(VK_SHIFT) >= 0 ? L'\t' : Flush;
                 case VK_ESCAPE: return L'\x1b';
                 case VK_RETURN: return L'\r';
                 case VK_SPACE: return GetKeyState(VK_SHIFT) < 0 ? 4 : L' ';
@@ -297,8 +343,21 @@ public:
         else if (id == IID_ITfKeyEventSink) *out = static_cast<ITfKeyEventSink*>(this);
         else if (id == IID_ITfCompositionSink) *out = static_cast<ITfCompositionSink*>(this);
         else if (id == IID_ITfCompartmentEventSink) *out = static_cast<ITfCompartmentEventSink*>(this);
+        else if (id == IID_ITfDisplayAttributeProvider) *out = static_cast<ITfDisplayAttributeProvider*>(this);
         else return E_NOINTERFACE;
         AddRef(); return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE EnumDisplayAttributeInfo(IEnumTfDisplayAttributeInfo** out) override {
+        if (!out) return E_POINTER;
+        *out = new (std::nothrow) AttributeEnum;
+        return *out ? S_OK : E_OUTOFMEMORY;
+    }
+    HRESULT STDMETHODCALLTYPE GetDisplayAttributeInfo(REFGUID id, ITfDisplayAttributeInfo** out) override {
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        if (id != targetId) return E_INVALIDARG;
+        *out = new (std::nothrow) TargetAttribute;
+        return *out ? S_OK : E_OUTOFMEMORY;
     }
     HRESULT STDMETHODCALLTYPE Activate(ITfThreadMgr* tm, TfClientId id) override { return ActivateEx(tm, id, 0); }
     HRESULT STDMETHODCALLTYPE ActivateEx(ITfThreadMgr* tm, TfClientId id, DWORD flags) override {
@@ -314,6 +373,9 @@ public:
         HRESULT hr = keys->AdviseKeyEventSink(client, this, TRUE);
         if (FAILED(hr)) { Deactivate(); return hr; }
         registered = true;
+        ComPtr<ITfCategoryMgr> categories;
+        if (SUCCEEDED(CoCreateInstance(CLSID_TF_CategoryMgr, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&categories))))
+            categories->RegisterGUID(targetId, &targetAtom);
         // Some text hosts provide keystrokes but no indicator surface.
         if (SUCCEEDED(manager.As(&bar))) {
             tray.Attach(new (std::nothrow) Tray);
@@ -348,8 +410,8 @@ public:
         manager.Reset();
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE OnCompositionTerminated(TfEditCookie, ITfComposition* ended) override {
-        if (composition.Get() == ended) clear();
+    HRESULT STDMETHODCALLTYPE OnCompositionTerminated(TfEditCookie cookie, ITfComposition* ended) override {
+        if (composition.Get() == ended) { highlight(cookie, false); clear(); }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnChange(REFGUID id) override {

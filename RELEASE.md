@@ -1,10 +1,10 @@
-# HamType 0.1.0 Preview 6
+# HamType 0.1.0 Preview 7
 
-`aoi` と打つと「青い」。人の名前なら、**Space** で「葵」や「青井」を選べます。「かみ」も「紙」「神」「髪」などに変換できます。要注意語への登録は不要です。**Shift + Space** で前の候補に戻り、**Tab** で次の文節に移ります。候補と順序はWindowsの日本語辞書によって変わります。
+「**青井**さんと連絡しよう」の名前だけを「**葵**」に直せるようになりました。確定前に **Space** を押すと「青井」が選ばれ、もう一度押すと「葵さんと連絡しよう」になります。文末の「しよう」はそのままです。
 
-**日本語 → 英数 → 日本語** と切り替えたとき、変換中の日本語が残って英字の前に続きを挿入してしまう問題を修正しました。「葵」→ `hello` →「です」と入力すると「葵helloです」になります。
+**← →** で直す箇所を移動し、**Space / Shift + Space** でその箇所の候補を順送り・逆送りできます。別の箇所に移っても、選んだ表記は残ります。**Enter** で文全体を確定します。`aoi` のように変換する箇所が1つなら、**Space** 1回で次の候補に変わります。
 
-**[Windows版をダウンロード（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.6/HamType-0.1.0-preview.6-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.6/HamType-0.1.0-preview.6-Windows-x64.zip.sha256)
+**[Windows版をダウンロード（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.7/HamType-0.1.0-preview.7-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.7/HamType-0.1.0-preview.7-Windows-x64.zip.sha256)
 
 Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 10を同梱しています。未署名のプレビュー版のため、Windowsが警告を表示することがあります。`Source code` は開発用です。
 
@@ -20,4 +20,4 @@ Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 1
 
 **更新**は新版を別のフォルダに展開して `Install.cmd` を実行します。旧版が残ることがあるため、更新前から開いていたアプリは作業を保存してから完全に終了し、開き直してください。**削除**は別の入力方式に切り替えてから `Uninstall.cmd` を実行します。設定と辞書は残ります。
 
-[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.6/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.6/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)
+[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.7/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.7/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)

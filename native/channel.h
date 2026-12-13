@@ -39,7 +39,7 @@ public:
         const auto& stamp = info.ftLastWriteTime;
         const auto written = (static_cast<ULONGLONG>(stamp.dwHighDateTime) << 32) | stamp.dwLowDateTime;
         instance = std::to_wstring(std::hash<std::wstring>{}(engine + std::to_wstring(written)));
-        auto endpoint = L"HamType.v1." + std::to_wstring(session) + L"." + instance;
+        auto endpoint = L"HamType.v2." + std::to_wstring(session) + L"." + instance;
         name = L"\\\\.\\pipe\\" + endpoint;
         owner = L"Local\\" + endpoint;
     }
@@ -60,7 +60,7 @@ public:
         }
         STARTUPINFOW start{sizeof(start)};
         PROCESS_INFORMATION info{};
-        std::wstring command = L"\"" + engine + L"\" --engine " + instance;
+        std::wstring command = L"\"" + engine + L"\" --engine " + instance + L" v2";
         if (CreateProcessW(engine.c_str(), command.data(), nullptr, nullptr, FALSE,
                 CREATE_NO_WINDOW, nullptr, directory().c_str(), &start, &info)) {
             CloseHandle(info.hThread);
@@ -70,6 +70,7 @@ public:
 
     struct Reply {
         bool pending;
+        LONG start = 0, length = 0;
         std::wstring committed, live;
     };
 
@@ -91,7 +92,7 @@ public:
             result.pending = !startup.empty();
             return true;
         }
-        // Wire format: UTF-16 command; reply = [pending, committed units, committed text, live text].
+        // v2 reply: [pending, committed units, target start and length in live, committed text, live text].
         wchar_t response[16384];
         DWORD bytes = 0;
         OVERLAPPED op{};
@@ -102,16 +103,20 @@ public:
                                     response, sizeof response, &bytes, &op);
         if (!ok && GetLastError() == ERROR_IO_PENDING) {
             // The first transaction can include Space buffered before the broker was ready.
-            DWORD limit = startup.find_first_of(L"\r \t\x04") != std::wstring::npos ? 170 : 65;
+            DWORD limit = startup.find_first_of(L"\r \t\x04\x05") != std::wstring::npos ? 170 : 65;
             if (WaitForSingleObject(op.hEvent, limit) != WAIT_OBJECT_0) CancelIoEx(pipe, &op);
             ok = GetOverlappedResult(pipe, &op, &bytes, TRUE);
         }
         CloseHandle(op.hEvent);
         startup.clear();
-        if (!ok || bytes < 4 || bytes % 2 || 2u + response[1] > bytes / 2) { close(); return false; }
+        if (!ok || bytes < 8 || bytes % 2 || 4u + response[1] + response[2] + response[3] > bytes / 2) {
+            close(); return false;
+        }
         result.pending = response[0] != 0;
-        result.committed.assign(response + 2, response[1]);
-        result.live.assign(response + 2 + response[1], bytes / 2 - 2 - response[1]);
+        result.start = response[2];
+        result.length = response[3];
+        result.committed.assign(response + 4, response[1]);
+        result.live.assign(response + 4 + response[1], bytes / 2 - 4 - response[1]);
         return true;
     }
 };

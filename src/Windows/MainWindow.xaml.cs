@@ -13,7 +13,7 @@ public partial class MainWindow : Window
     readonly Composer composer;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(15) };
     int anchor, length;
-    bool applying, japaneseMode = true;
+    bool applying, choosingClause, japaneseMode = true;
     string[] displayed = [];
     int selected = -1;
 
@@ -54,7 +54,7 @@ public partial class MainWindow : Window
         };
     }
 
-    void ShowHints() => ReadingLine.Text = japaneseMode ? "Space   候補切替　　Tab   次の語　　Enter   確定" : "英数";
+    void ShowHints() => ReadingLine.Text = japaneseMode ? "Space   変換候補　　← →   文節移動　　Enter   確定" : "英数";
 
     void SetMode(bool japanese)
     {
@@ -117,7 +117,10 @@ public partial class MainWindow : Window
         }
         char cmd = e.Key switch
         {
-            Key.Back => '\b', Key.Escape => '\x1b', Key.Return => '\r', Key.Tab => '\t',
+            Key.Back => '\b', Key.Escape => '\x1b', Key.Return => '\r',
+            Key.Tab => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Composer.PreviousClause : Composer.NextClause,
+            Key.Left when choosingClause && Keyboard.Modifiers == ModifierKeys.None => Composer.PreviousClause,
+            Key.Right when choosingClause && Keyboard.Modifiers == ModifierKeys.None => Composer.NextClause,
             Key.Space => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Composer.Previous : ' ',
             Key.F6 => Composer.Hiragana, Key.F7 => Composer.Katakana, Key.F10 => Composer.Latin,
             _ => '\0'
@@ -144,12 +147,17 @@ public partial class MainWindow : Window
             {
                 Pad.Select(anchor, length);
                 Pad.SelectedText = replacement;
-                Pad.Select(anchor + replacement.Length, 0);
-                int line = Pad.GetLineIndexFromCharacterIndex(Pad.CaretIndex);
-                if (line >= 0) Pad.ScrollToLine(line);
             }
             anchor += next.Commit.Length;
             length = next.Live.Length;
+            choosingClause = next.TargetLength != 0;
+            int start = anchor + (choosingClause ? next.TargetStart : length);
+            if (Pad.SelectionStart != start || Pad.SelectionLength != next.TargetLength)
+            {
+                Pad.Select(start, next.TargetLength);
+                int line = Pad.GetLineIndexFromCharacterIndex(start);
+                if (line >= 0) Pad.ScrollToLine(line);
+            }
             timer.IsEnabled = next.Pending;
             if (next.Kana.Length == 0) ShowHints();
             else ReadingLine.Text = next.Kana;
@@ -188,9 +196,10 @@ public partial class MainWindow : Window
     void LeavePad(object s, KeyboardFocusChangedEventArgs e) => Finish();
     void SelectionMoved(object s, RoutedEventArgs e)
     {
-        if (applying || !composer.Active || (Pad.SelectionStart == anchor + length && Pad.SelectionLength == 0)) return;
+        if (applying || !composer.Active || (!choosingClause && Pad.SelectionStart == anchor + length && Pad.SelectionLength == 0)) return;
         // An outside edit or caret move accepts the visible text. Never apply a late result there.
         composer.Reset();
+        choosingClause = false;
         timer.Stop();
         ShowHints();
         RenderChoices(new("", "", false, "", [], -1));

@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace HamType;
 
-internal readonly record struct Morph(string Reading, string Value, bool StartsPhrase = true);
+internal readonly record struct Morph(string Reading, string Value, bool StartsPhrase = true, bool IsNoun = false);
 
 // Windows SDK msime.h. IFELanguage lives on the converter STA, never in the application being typed into.
 internal sealed class Japanese : IDisposable
@@ -96,10 +96,11 @@ internal sealed class Japanese : IDisposable
                 var w = Marshal.PtrToStructure<Word>(result.Words + i * Marshal.SizeOf<Word>());
                 if (w.ReadStart != read || w.DisplayStart != written || w.ReadLength == 0 ||
                     read + w.ReadLength > text.Length || written + w.DisplayLength > value.Length) return false;
-                // WDD.fPhrase marks the first word of a clause. 「青い」 has two
-                // descriptors (青 + い), but must be looked up as 「あおい」.
+                // WDD.fPhrase joins inflections (青 + い). Nouns (msime.h,
+                // JPOS_MEISHI_FUTSU .. JPOS_KAZU_SUSHI) can be looked up alone,
+                // leaving honorifics and particles such as さんと untouched.
                 words.Add(new(text.Substring(read, w.ReadLength), value.Substring(written, w.DisplayLength),
-                    i == 0 || (w.Flags & 1) != 0));
+                    i == 0 || (w.Flags & 1) != 0, w.Pos is >= 100 and <= 128));
                 read += w.ReadLength;
                 written += w.DisplayLength;
             }

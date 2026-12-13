@@ -139,7 +139,8 @@ public sealed class WordBook
                 bool japanese = word.Reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー');
                 best = new(word.Reading, [word.Value], 0)
                 {
-                    Kind = !japanese ? PartKind.Fixed : word.StartsPhrase ? PartKind.Phrase : PartKind.Continuation
+                    Kind = !japanese ? PartKind.Fixed : !word.StartsPhrase ? PartKind.Continuation :
+                        word.IsNoun ? PartKind.Word : PartKind.Phrase
                 };
             }
             parts.Add(best);

@@ -180,6 +180,37 @@ static class TestWindow
                     await Expect("葵helloです");
                     if (editor.CaretIndex != editor.Text.Length) throw new Exception("Caret not at end of mixed input");
                     editor.Clear();
+                    void Target(string expected, int start, string candidate)
+                    {
+                        if (editor.SelectionStart != start || editor.SelectedText != expected ||
+                            !choices.Children.OfType<Button>().Any(b => (string)b.ToolTip == candidate))
+                            throw new Exception($"Selected {editor.SelectedText} at {editor.SelectionStart}; expected {expected} at {start} with candidate {candidate}");
+                    }
+                    editor.Text = "前後";
+                    editor.Select(1, 0);
+                    Type("aoisantorenrakushiyou");
+                    await Expect("前青井さんと連絡しよう後");
+                    KeyDown(Key.Space);
+                    Target("青井", 1, "葵");
+                    KeyDown(Key.Left);
+                    Target("しよう", 8, "仕様");
+                    KeyDown(Key.Left);
+                    Target("連絡", 6, "れんらく");
+                    KeyDown(Key.Right);
+                    KeyDown(Key.Right);
+                    Target("青井", 1, "葵");
+                    choices.Children.OfType<Button>().Single(b => (string)b.ToolTip == "葵")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Target("葵", 1, "葵");
+                    KeyDown(Key.Right);
+                    Target("連絡", 5, "れんらく");
+                    KeyDown(Key.Left);
+                    KeyDown(Key.Return);
+                    await Expect("前葵さんと連絡しよう後");
+                    if (editor.CaretIndex != editor.Text.Length - 1 || editor.SelectionLength != 0)
+                        throw new Exception("Commit left the target selected");
+                    editor.Clear();
+                    Console.WriteLine("PASS: WPF moves the highlight, changes just the name and commits before a suffix");
                     Type("hashi");
                     await Expect("橋");
                     if (choices.Children.Count != 3) throw new Exception("Missing choices");

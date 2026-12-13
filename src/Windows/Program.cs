@@ -14,6 +14,8 @@ static class Program
         if (args.Length == 1 && Setup.Handles(args[0])) return Setup.Run(args[0]);
         // Already-open applications may still have the old TIP mapped after an update.
         if (args is ["--engine"]) return Broker.Serve(null);
+        if (args is ["--engine", var instanceV2, "v2"] && ulong.TryParse(instanceV2, out var idV2))
+            return Broker.Serve(idV2, 2);
         if (args is ["--engine", ..])
             return args is [_, var instance] && ulong.TryParse(instance, out var id) ? Broker.Serve(id) : 1;
         return Desktop.Run(args);
@@ -25,19 +27,19 @@ static class Program
 static class Broker
 {
     static int clients;
-    public static int Serve(ulong? id)
+    public static int Serve(ulong? id, int version = 1)
     {
-        string name = $"HamType.v1.{Process.GetCurrentProcess().SessionId}";
+        string name = $"HamType.v{version}.{Process.GetCurrentProcess().SessionId}";
         if (id.HasValue) name += $".{id}";
         using var owner = new Mutex(true, @"Local\" + name, out bool first);
         if (!first) return 0;
         using var engine = new Converter();
-        try { Listen(engine, name).GetAwaiter().GetResult(); }
+        try { Listen(engine, name, version).GetAwaiter().GetResult(); }
         catch (IOException) { return 2; }
         return 0;
     }
 
-    static async Task Listen(Converter engine, string name)
+    static async Task Listen(Converter engine, string name, int version)
     {
         // Warm up the command path before making the pipe visible to the first caller.
         using (var first = new Composer(engine)) first.Step('a');
@@ -55,11 +57,11 @@ static class Broker
                 continue;
             }
             Interlocked.Increment(ref clients);
-            _ = ProcessClient(server, engine);
+            _ = ProcessClient(server, engine, version);
         }
     }
 
-    static async Task ProcessClient(NamedPipeServerStream pipe, Converter engine)
+    static async Task ProcessClient(NamedPipeServerStream pipe, Converter engine, int version)
     {
         using (pipe)
         using (var composer = new Composer(engine))
@@ -79,10 +81,16 @@ static class Broker
                 }
                 string text = committed + result.Live;
                 if (text.Length > 16000) break;
-                byte[] reply = new byte[4 + text.Length * 2];
+                int header = version == 2 ? 8 : 4;
+                byte[] reply = new byte[header + text.Length * 2];
                 reply[0] = result.Pending ? (byte)1 : (byte)0;
                 BitConverter.TryWriteBytes(reply.AsSpan(2), (ushort)committed.Length);
-                Encoding.Unicode.GetBytes(text, reply.AsSpan(4));
+                if (version == 2)
+                {
+                    BitConverter.TryWriteBytes(reply.AsSpan(4), (ushort)result.TargetStart);
+                    BitConverter.TryWriteBytes(reply.AsSpan(6), (ushort)result.TargetLength);
+                }
+                Encoding.Unicode.GetBytes(text, reply.AsSpan(header));
                 await pipe.WriteAsync(reply);
             }
         }

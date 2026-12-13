@@ -4,12 +4,12 @@ using Windows.Data.Text;
 
 namespace HamType;
 
-internal enum PartKind { Fixed, Phrase, Continuation, Manual }
+internal enum PartKind { Fixed, Word, Phrase, Continuation, Manual }
 
 public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateStart = 0)
 {
     internal PartKind Kind { get; init; }
-    internal bool Selectable => Forms.Length > 1 || Kind == PartKind.Phrase;
+    internal bool Selectable => Forms.Length > 1 || Kind is PartKind.Word or PartKind.Phrase;
     public string Value => Forms[Pick];
     public bool Rankable => Kind != PartKind.Manual && Forms.Length - CandidateStart > 1;
 }
@@ -106,24 +106,40 @@ public sealed class Converter : IDisposable
     Frame Convert(Japanese? japanese, Work work)
     {
         Part[] Automatic(string kana) => book.Match(japanese?.Convert(kana) ?? [new(kana, kana)]);
-        if (work.Previous == null) return new(work.Kana, Automatic(work.Kana));
+        var sentence = Automatic(work.Kana);
+        if (work.Previous == null) return new(work.Kana, sentence);
 
-        // A manual choice fixes the reading span, even if appending text would
-        // cause Windows to split or merge its words differently.
+        // Overlay choices on the full analysis. Re-converting the gap between
+        // two names in isolation can turn the honorific and particle さんと into 三都.
+        Dictionary<int, int> boundaries = new() { [0] = 0 };
+        int position = 0;
+        for (int i = 0; i < sentence.Length; i++)
+        {
+            position += sentence[i].Kana.Length;
+            boundaries[position] = i + 1;
+        }
         List<Part> parts = [];
+        void Append(int from, int to)
+        {
+            if (from == to) return;
+            // Only a word crossing a manual boundary requires a new segmentation.
+            if (boundaries.TryGetValue(from, out int first) && boundaries.TryGetValue(to, out int last))
+                parts.AddRange(sentence[first..last]);
+            else parts.AddRange(Automatic(work.Kana[from..to]));
+        }
         int start = 0, offset = 0;
         foreach (var part in work.Previous)
         {
             if (!work.Kana.AsSpan(offset).StartsWith(part.Kana, StringComparison.Ordinal)) break;
             if (part.Kind == PartKind.Manual)
             {
-                if (start < offset) parts.AddRange(Automatic(work.Kana[start..offset]));
+                Append(start, offset);
                 parts.Add(part);
                 start = offset + part.Kana.Length;
             }
             offset += part.Kana.Length;
         }
-        if (start < work.Kana.Length) parts.AddRange(Automatic(work.Kana[start..]));
+        Append(start, work.Kana.Length);
         return new(work.Kana, parts.ToArray());
     }
 

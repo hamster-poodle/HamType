@@ -2,7 +2,7 @@
 
 namespace {
 const GUID* categories[] = { &GUID_TFCAT_TIP_KEYBOARD, &GUID_TFCAT_TIPCAP_INPUTMODECOMPARTMENT,
-                             &GUID_TFCAT_TIPCAP_SYSTRAYSUPPORT };
+                             &GUID_TFCAT_TIPCAP_SYSTRAYSUPPORT, &GUID_TFCAT_DISPLAYATTRIBUTEPROVIDER };
 
 std::wstring classPath() {
     wchar_t guid[40]{};

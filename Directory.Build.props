@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
-    <Version>0.1.0-preview.6</Version>
+    <Version>0.1.0-preview.7</Version>
   </PropertyGroup>
   <!-- Pin the .NET runtimes without overriding the Windows SDK targeting pack. -->
   <Target Name="HamTypeRuntimeVersions" BeforeTargets="ProcessFrameworkReferences" Condition="'$(SelfContained)' == 'true'">
