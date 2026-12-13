@@ -1,10 +1,13 @@
 // Real Windows TSF document, in this process only. Does not register the test TIP or send keys to the desktop.
 #include "../native/common.h"
+#include "../native/candidates.h"
 #include <ctffunc.h>
 #include <ime.h>
 #include "TestThread.h"
 #include <iostream>
 #include <stdexcept>
+
+HMODULE module = GetModuleHandleW(nullptr);
 
 static void verify(HRESULT hr, int line) {
     if (hr != S_OK) {
@@ -52,6 +55,60 @@ static void checkMenu(ITfLangBarItemMgr* bar) {
         throw std::runtime_error("HamType menu incomplete");
     if (button->OnMenuSelect(UINT_MAX) != E_INVALIDARG) throw std::runtime_error("Unknown menu item handled");
     std::cout << "PASS: HamType taskbar button and menu" << std::endl;
+}
+
+static HWND candidateList(HWND owner) {
+    HWND popup = nullptr;
+    while ((popup = FindWindowExW(nullptr, popup, L"STATIC", L"HamType 変換候補")) != nullptr) {
+        if (GetWindow(popup, GW_OWNER) == owner && IsWindowVisible(popup))
+            return FindWindowExW(popup, nullptr, L"LISTBOX", nullptr);
+    }
+    return nullptr;
+}
+
+static void checkList(HWND owner, const wchar_t* selected, const wchar_t* other = nullptr) {
+    HWND list = candidateList(owner);
+    if (!selected && !list) return;
+    if (!list || !selected || GetFocus() != owner) throw std::runtime_error("Wrong popup lifetime or focus");
+    int count = static_cast<int>(SendMessageW(list, LB_GETCOUNT, 0, 0));
+    int index = static_cast<int>(SendMessageW(list, LB_GETCURSEL, 0, 0));
+    bool found = !other;
+    if (index < 0 || index >= count) throw std::runtime_error("No active candidate");
+    for (int i = 0; i < count; ++i) {
+        auto length = SendMessageW(list, LB_GETTEXTLEN, i, 0);
+        if (length <= 0) throw std::runtime_error("Empty candidate");
+        std::wstring value(length + 1, 0);
+        SendMessageW(list, LB_GETTEXT, i, reinterpret_cast<LPARAM>(value.data()));
+        value.resize(length);
+        if (i == index && value != selected) throw std::runtime_error("Incorrect selected candidate");
+        if (other && value == other) found = true;
+    }
+    if (!found) throw std::runtime_error("Alternative missing from list");
+}
+
+static void checkPopup() {
+    HWND host = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", nullptr, WS_POPUP,
+                                 0, 0, 10, 10, nullptr, nullptr, module, nullptr);
+    if (!host) throw std::runtime_error("Cannot create popup owner");
+    HWND focus = GetFocus();
+    CandidateList menu;
+    menu.update(host, {L"一", L"二", L"三", L"四", L"五", L"六", L"七", L"八", L"九"}, 8);
+    RECT area{};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
+    RECT anchor{area.right - 30, area.bottom - 30, area.right - 10, area.bottom - 10};
+    menu.position(host, anchor);
+    HWND list = candidateList(host);
+    RECT popup{};
+    if (!list || !GetWindowRect(GetParent(list), &popup) || popup.bottom > anchor.top ||
+        popup.right > area.right || GetFocus() != focus || SendMessageW(list, LB_GETCOUNT, 0, 0) != 9 ||
+        SendMessageW(list, LB_GETCURSEL, 0, 0) != 8 || SendMessageW(list, LB_GETTOPINDEX, 0, 0) != 2)
+        throw std::runtime_error("Last candidate off screen or popup activated");
+    SendMessageW(list, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(15, 15));
+    if (menu.takeClick() != 2 || GetFocus() != focus) throw std::runtime_error("Wrong clicked candidate");
+    menu.close();
+    if (candidateList(host)) throw std::runtime_error("Popup left visible");
+    DestroyWindow(host);
+    std::cout << "PASS: candidate popup paging, click, focus and screen edges" << std::endl;
 }
 
 class TestEdit final : public ITfEditSession {
@@ -173,6 +230,7 @@ static void expect(ITfContext* ctx, TfClientId owner, const std::wstring& target
 
 static void test(const wchar_t* path) {
     bool installed = wcscmp(path, L"--installed") == 0;
+    if (!installed) checkPopup();
     ComPtr<ITfThreadMgrEx> tm;
     REQUIRE(CoCreateInstance(CLSID_TF_ThreadMgr, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&tm)));
     TfClientId owner;
@@ -236,6 +294,9 @@ static void test(const wchar_t* path) {
         CLSID foreground{};
         REQUIRE(keyboardManager->GetForeground(&foreground));
         if (foreground != serviceId) throw std::runtime_error("HamType key sink is not active");
+        // The synthetic document has no layout; give its window a real system caret.
+        if (!CreateCaret(window, nullptr, 2, 22) || !SetCaretPos(30, 20))
+            throw std::runtime_error("Missing test caret");
         std::cout << "Windows selected HamType; TSF key sink active" << std::endl;
     } else {
         auto dll = LoadLibraryW(path);
@@ -284,6 +345,16 @@ static void test(const wchar_t* path) {
     auto type = [&](std::string_view keys) { for (char c : keys) key(static_cast<WPARAM>(c)); };
     if (installed && GetForegroundWindow() != window) throw std::runtime_error("Test window lost focus");
     key(VK_IME_ON);
+    // No wait for the broker, automatic conversion, or initial list before ↓.
+    type("AOI");
+    key(VK_SPACE);
+    key(VK_DOWN);
+    expect(ctx.Get(), owner, L"青井");
+    if (window) checkList(window, L"青井", L"葵");
+    key(VK_ESCAPE);
+    expectCommitted(ctx.Get());
+    if (window) checkList(window, nullptr);
+    std::cout << "PASS: immediate Space and arrow, cancellation closes candidates" << std::endl;
     type("TSU");
     expect(ctx.Get(), owner, L"つ");
     key(VK_BACK);
@@ -298,10 +369,20 @@ static void test(const wchar_t* path) {
     std::cout << "PASS: Backspace removes displayed kana and kanji" << std::endl;
     type("AOI");
     expect(ctx.Get(), owner, L"青い");
+    if (window) checkList(window, nullptr);
     key(VK_SPACE);
+    expect(ctx.Get(), owner, L"葵");
+    if (window) checkList(window, L"葵", L"青井");
+    key(VK_UP);
+    expect(ctx.Get(), owner, L"青い");
+    key(VK_LEFT);
+    expect(ctx.Get(), owner, L"アオイ");
+    key(VK_RIGHT);
+    key(VK_DOWN);
     expect(ctx.Get(), owner, L"葵");
     type("DESU");
     expect(ctx.Get(), owner, L"葵です");
+    if (window) checkList(window, nullptr);
     key(VK_ESCAPE);
     expect(ctx.Get(), owner, L"");
     std::cout << "PASS: Windows dictionary alternatives for unregistered readings" << std::endl;
@@ -322,10 +403,18 @@ static void test(const wchar_t* path) {
     expect(ctx.Get(), owner, original);
     key(VK_SPACE);
     clause(original, L"青井");
+    if (window) checkList(window, L"青井", L"葵");
+    key(VK_DOWN);
+    clause(corrected, L"葵");
+    if (window) checkList(window, L"葵", L"青井");
+    key(VK_UP);
+    clause(original, L"青井");
     key(VK_LEFT);
     clause(original, L"しよう");
+    if (window) checkList(window, L"しよう", L"仕様");
     key(VK_LEFT);
     clause(original, L"連絡");
+    if (window) checkList(window, L"連絡", L"れんらく");
     key(VK_RIGHT);
     key(VK_TAB);
     clause(original, L"青井");
@@ -378,7 +467,8 @@ static void test(const wchar_t* path) {
     const auto before = text(ctx.Get(), owner);
     auto english = [&]() {
         expectCommitted(ctx.Get());
-        const int direct[] = {'A', '1', VK_SPACE, VK_OEM_PERIOD, VK_BACK, VK_RETURN, VK_ESCAPE, VK_LEFT, VK_RIGHT};
+        if (window) checkList(window, nullptr);
+        const int direct[] = {'A', '1', VK_SPACE, VK_OEM_PERIOD, VK_BACK, VK_RETURN, VK_ESCAPE, VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN};
         for (int vk : direct)
             if (accepts(vk, 1)) throw std::runtime_error("Intercepted English input");
     };
@@ -475,7 +565,7 @@ static void test(const wchar_t* path) {
         if (bar->GetItem(GUID_LBI_INPUTMODE, &item) == S_OK && item)
             throw std::runtime_error("Stale HamType tray button");
     }
-    if (window) DestroyWindow(window);
+    if (window) { DestroyCaret(); DestroyWindow(window); }
     REQUIRE(doc->Pop(TF_POPF_ALL));
     REQUIRE(tm->Deactivate());
 }

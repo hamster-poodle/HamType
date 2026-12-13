@@ -13,7 +13,7 @@ public partial class MainWindow : Window
     readonly Composer composer;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(15) };
     int anchor, length;
-    bool applying, choosingClause, japaneseMode = true;
+    bool applying, choosing, japaneseMode = true;
     string[] displayed = [];
     int selected = -1;
 
@@ -33,6 +33,14 @@ public partial class MainWindow : Window
         };
         Copy.IsEnabled = false;
         ShowHints();
+        Deactivated += (_, _) => Finish();
+        LocationChanged += (_, _) =>
+        {
+            if (!CandidatePopup.IsOpen) return;
+            CandidatePopup.IsOpen = false;
+            PositionChoices();
+        };
+        Pad.LayoutUpdated += (_, _) => PositionChoices();
         Loaded += async (_, _) =>
         {
             Pad.Focus();
@@ -54,7 +62,7 @@ public partial class MainWindow : Window
         };
     }
 
-    void ShowHints() => ReadingLine.Text = japaneseMode ? "Space   変換候補　　← →   文節移動　　Enter   確定" : "英数";
+    void ShowHints() => ReadingLine.Text = japaneseMode ? "Space   候補一覧　　↑ ↓   候補　　← →   文節　　Enter   確定" : "英数";
 
     void SetMode(bool japanese)
     {
@@ -119,8 +127,10 @@ public partial class MainWindow : Window
         {
             Key.Back => '\b', Key.Escape => '\x1b', Key.Return => '\r',
             Key.Tab => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Composer.PreviousClause : Composer.NextClause,
-            Key.Left when choosingClause && Keyboard.Modifiers == ModifierKeys.None => Composer.PreviousClause,
-            Key.Right when choosingClause && Keyboard.Modifiers == ModifierKeys.None => Composer.NextClause,
+            Key.Left when choosing && Keyboard.Modifiers == ModifierKeys.None => Composer.Left,
+            Key.Right when choosing && Keyboard.Modifiers == ModifierKeys.None => Composer.Right,
+            Key.Up when choosing && Keyboard.Modifiers == ModifierKeys.None => Composer.Previous,
+            Key.Down when choosing && Keyboard.Modifiers == ModifierKeys.None => ' ',
             Key.Space => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Composer.Previous : ' ',
             Key.F6 => Composer.Hiragana, Key.F7 => Composer.Katakana, Key.F10 => Composer.Latin,
             _ => '\0'
@@ -150,8 +160,7 @@ public partial class MainWindow : Window
             }
             anchor += next.Commit.Length;
             length = next.Live.Length;
-            choosingClause = next.TargetLength != 0;
-            int start = anchor + (choosingClause ? next.TargetStart : length);
+            int start = anchor + (next.TargetLength > 0 ? next.TargetStart : length);
             if (Pad.SelectionStart != start || Pad.SelectionLength != next.TargetLength)
             {
                 Pad.Select(start, next.TargetLength);
@@ -161,16 +170,52 @@ public partial class MainWindow : Window
             timer.IsEnabled = next.Pending;
             if (next.Kana.Length == 0) ShowHints();
             else ReadingLine.Text = next.Kana;
-            if (!displayed.SequenceEqual(next.Options) || selected != next.Selected) RenderChoices(next);
+            if (choosing != next.Choosing || !displayed.SequenceEqual(next.Options) || selected != next.Selected)
+                RenderChoices(next);
         }
         finally { applying = false; }
+        PositionChoices();
     }
 
     void RenderChoices(Update state)
     {
         Choices.Children.Clear();
+        Alternatives.Children.Clear();
+        choosing = state.Choosing;
         displayed = state.Options;
         selected = state.Selected;
+        if (choosing)
+        {
+            if (displayed.Length < 2) return;
+            const int rows = 7;
+            int first = Math.Min(selected / rows * rows, Math.Max(0, displayed.Length - rows));
+            for (int i = first; i < Math.Min(first + rows, displayed.Length); ++i)
+            {
+                int index = i;
+                var row = new DockPanel();
+                var counter = new TextBlock
+                {
+                    Text = $"{selected + 1} / {displayed.Length}", VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(14, 0, 0, 0), Foreground = Brushes.White, FontSize = 12,
+                    FontFamily = new FontFamily("Segoe UI"), Visibility = i == selected ? Visibility.Visible : Visibility.Hidden
+                };
+                DockPanel.SetDock(counter, Dock.Right);
+                row.Children.Add(counter);
+                row.Children.Add(new TextBlock { Text = displayed[i], TextTrimming = TextTrimming.CharacterEllipsis });
+                var button = new Button
+                {
+                    Content = row, Focusable = false, FontSize = 17, Height = 34,
+                    HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 0, 10, 0),
+                    BorderThickness = new Thickness(0), FontWeight = FontWeights.Normal
+                };
+                if (displayed[i].Length > 16) button.ToolTip = displayed[i];
+                System.Windows.Automation.AutomationProperties.SetName(button, displayed[i]);
+                if (i == selected) button.Style = (Style)FindResource("Strong");
+                button.Click += (_, _) => Apply((char)(Composer.FirstCandidate + index));
+                Alternatives.Children.Add(button);
+            }
+            return;
+        }
         int count = Math.Min(4, displayed.Length);
         for (int i = 0; i < count; i++)
         {
@@ -191,18 +236,38 @@ public partial class MainWindow : Window
         }
     }
 
+    void PositionChoices()
+    {
+        if (applying || (!choosing && !CandidatePopup.IsOpen)) return;
+        if (!choosing || Alternatives.Children.Count == 0 || !Pad.IsVisible)
+        {
+            CandidatePopup.IsOpen = false;
+            return;
+        }
+        var bounds = Pad.GetRectFromCharacterIndex(Pad.SelectionStart);
+        if (bounds.IsEmpty || bounds.Bottom < 0 || bounds.Top > Pad.ActualHeight)
+        {
+            CandidatePopup.IsOpen = false;
+            return;
+        }
+        // GetRectFromCharacterIndex measures the glyph, not the full 38-DIP selected line.
+        bounds.Inflate(0, 10);
+        CandidatePopup.PlacementRectangle = bounds;
+        CandidatePopup.IsOpen = true;
+    }
+
     void Finish() { if (composer.Active) Apply('\r'); }
     void BeforeMouse(object s, MouseButtonEventArgs e) => Finish();
     void LeavePad(object s, KeyboardFocusChangedEventArgs e) => Finish();
     void SelectionMoved(object s, RoutedEventArgs e)
     {
-        if (applying || !composer.Active || (!choosingClause && Pad.SelectionStart == anchor + length && Pad.SelectionLength == 0)) return;
+        if (applying || !composer.Active || (!choosing && Pad.SelectionStart == anchor + length && Pad.SelectionLength == 0)) return;
         // An outside edit or caret move accepts the visible text. Never apply a late result there.
         composer.Reset();
-        choosingClause = false;
         timer.Stop();
         ShowHints();
         RenderChoices(new("", "", false, "", [], -1));
+        PositionChoices();
     }
 
     void CopyText(object sender, RoutedEventArgs e)

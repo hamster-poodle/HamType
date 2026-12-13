@@ -3,7 +3,9 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -102,7 +104,9 @@ static class TestWindow
             using var converter = new Converter(words, Path.GetFullPath(args[0]));
             var window = new MainWindow(converter) { ShowActivated = false, ShowInTaskbar = false };
             var editor = (TextBox)window.FindName("Pad");
-            var choices = (StackPanel)window.FindName("Choices");
+            var shortcuts = (StackPanel)window.FindName("Choices");
+            var choices = (StackPanel)window.FindName("Alternatives");
+            var popup = (Popup)window.FindName("CandidatePopup");
             int success = 1;
             window.ContentRendered += async (_, _) =>
             {
@@ -153,7 +157,7 @@ static class TestWindow
                     Type("hashi");
                     await Expect("橋");
                     Switch(0xf3); // half/full-width
-                    if (choices.Children.Count != 0) throw new Exception("Stale candidates on mode switch");
+                    if (shortcuts.Children.Count != 0 || popup.IsOpen) throw new Exception("Stale candidates on mode switch");
                     Type("Hello World! 2.0", direct: true);
                     await Expect("橋Hello World! 2.0");
                     Switch(0xc0, alt: true);
@@ -168,11 +172,26 @@ static class TestWindow
                     Console.WriteLine("PASS: WPF Backspace, commit on switch, direct English and resume");
                     Type("aoi");
                     await Expect("青い");
+                    if (popup.IsOpen) throw new Exception("Unrequested popup");
                     KeyDown(Key.Space);
                     await Expect("葵");
-                    if (!choices.Children.OfType<Button>().Any(b => (string)b.ToolTip == "葵"))
-                        throw new Exception("Selected dictionary candidate missing");
+                    void Selected(string value)
+                    {
+                        if (!popup.IsOpen || !popup.Child.IsVisible || shortcuts.Children.Count != 0 ||
+                            AutomationProperties.GetName(choices.Children.OfType<Button>().Single(b => b.Style == window.FindResource("Strong"))) != value ||
+                            editor.SelectedText != value)
+                            throw new Exception($"Expected {value} selected in the candidate list and document");
+                    }
+                    Selected("葵");
+                    KeyDown(Key.Up);
+                    Selected("青い");
+                    KeyDown(Key.Left);
+                    Selected("アオイ");
+                    KeyDown(Key.Right);
+                    KeyDown(Key.Down);
+                    Selected("葵");
                     Switch(0x1a);
+                    if (popup.IsOpen) throw new Exception("Mode switch left candidate popup open");
                     Type("hello", direct: true);
                     Switch(0x16);
                     Type("desu");
@@ -182,8 +201,9 @@ static class TestWindow
                     editor.Clear();
                     void Target(string expected, int start, string candidate)
                     {
+                        Selected(expected);
                         if (editor.SelectionStart != start || editor.SelectedText != expected ||
-                            !choices.Children.OfType<Button>().Any(b => (string)b.ToolTip == candidate))
+                            !choices.Children.OfType<Button>().Any(b => AutomationProperties.GetName(b) == candidate))
                             throw new Exception($"Selected {editor.SelectedText} at {editor.SelectionStart}; expected {expected} at {start} with candidate {candidate}");
                     }
                     editor.Text = "前後";
@@ -192,14 +212,20 @@ static class TestWindow
                     await Expect("前青井さんと連絡しよう後");
                     KeyDown(Key.Space);
                     Target("青井", 1, "葵");
+                    var firstBounds = popup.PlacementRectangle;
                     KeyDown(Key.Left);
+                    Target("しよう", 8, "仕様");
+                    if (popup.PlacementRectangle.X <= firstBounds.X) throw new Exception("Candidate popup did not follow target");
+                    KeyDown(Key.Down);
+                    Target("仕様", 8, "使用");
+                    KeyDown(Key.Up);
                     Target("しよう", 8, "仕様");
                     KeyDown(Key.Left);
                     Target("連絡", 6, "れんらく");
                     KeyDown(Key.Right);
                     KeyDown(Key.Right);
                     Target("青井", 1, "葵");
-                    choices.Children.OfType<Button>().Single(b => (string)b.ToolTip == "葵")
+                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "葵")
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Target("葵", 1, "葵");
                     KeyDown(Key.Right);
@@ -207,13 +233,13 @@ static class TestWindow
                     KeyDown(Key.Left);
                     KeyDown(Key.Return);
                     await Expect("前葵さんと連絡しよう後");
-                    if (editor.CaretIndex != editor.Text.Length - 1 || editor.SelectionLength != 0)
+                    if (popup.IsOpen || editor.CaretIndex != editor.Text.Length - 1 || editor.SelectionLength != 0)
                         throw new Exception("Commit left the target selected");
                     editor.Clear();
                     Console.WriteLine("PASS: WPF moves the highlight, changes just the name and commits before a suffix");
                     Type("hashi");
                     await Expect("橋");
-                    if (choices.Children.Count != 3) throw new Exception("Missing choices");
+                    if (shortcuts.Children.Count != 3 || popup.IsOpen) throw new Exception("Missing choices");
                     Type("wotsukattesobawotabeta");
                     await Expect("箸を使ってそばを食べた");
                     Type(".youchuuigowotourokusuru.");

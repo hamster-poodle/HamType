@@ -1,6 +1,7 @@
 #include "channel.h"
 #include "tray.h"
 #include "attribute.h"
+#include "candidates.h"
 #include <ime.h>
 
 HMODULE module;
@@ -67,11 +68,12 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
     TfClientId client = TF_CLIENTID_NULL;
     HWND timer = nullptr;
     Channel channel;
+    CandidateList candidates;
     std::wstring shown;
     bool registered = false, foreground = true, busy = false;
-    bool commitPending = false;
+    bool commitPending = false, choosing = false, pending = false;
     static constexpr UINT CommitMessage = WM_APP + 1;
-    static constexpr wchar_t Pass = 0xffff, Flush = 0xfffe;
+    static constexpr wchar_t Pass = 0xffff, Flush = 0xfffe, Position = 0xfffd;
 
     class Edit final : public ITfEditSession, private Ref {
         ComPtr<Tip> owner;
@@ -95,12 +97,22 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
 
     static LRESULT CALLBACK dispatch(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
         auto self = reinterpret_cast<Tip*>(GetWindowLongPtrW(window, GWLP_USERDATA));
-        if ((msg == WM_TIMER || msg == CommitMessage) && self && self->context && !self->busy) {
+        if ((msg == WM_TIMER || msg == CommitMessage || msg == CandidateList::PickMessage) &&
+                self && self->context && !self->busy) {
             ComPtr<Tip> keep(self);
             if (self->commitPending) self->finish(L'\r');
+            else if (msg == CandidateList::PickMessage) {
+                int index = self->candidates.takeClick();
+                if (index >= 0 && self->foreground && self->focused() && self->activeWindow())
+                    self->edit(self->context.Get(), static_cast<wchar_t>(0x100 + index));
+            }
             else if (msg == WM_TIMER) {
                 if (!self->foreground || !self->focused()) self->finish();
-                else self->edit(self->context.Get(), 0);
+                else if (self->pending) self->edit(self->context.Get(), 0);
+                else if (self->candidates.active()) {
+                    if (!self->activeWindow() || self->edit(self->context.Get(), Position) == S_FALSE)
+                        self->finish();
+                }
             }
             return 0;
         }
@@ -116,7 +128,8 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
 
     void clear() {
         if (timer) KillTimer(timer, 1);
-        commitPending = false;
+        candidates.close();
+        choosing = pending = commitPending = false;
         channel.close();
         target.Reset();
         context.Reset();
@@ -148,7 +161,8 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
         if (!session) return E_OUTOFMEMORY;
         HRESULT status = E_FAIL;
         busy = true;
-        HRESULT request = ctx->RequestEditSession(client, session.Get(), TF_ES_SYNC | TF_ES_READWRITE, &status);
+        DWORD flags = key == Position ? TF_ES_READ : TF_ES_READWRITE;
+        HRESULT request = ctx->RequestEditSession(client, session.Get(), TF_ES_SYNC | flags, &status);
         busy = false;
         if (request != S_OK) DIAG(request);
         if (status != S_OK) DIAG(status);
@@ -177,6 +191,7 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
     }
 
     HRESULT end(TfEditCookie cookie) {
+        candidates.close();
         highlight(cookie, false);
         ComPtr<ITfComposition> active = std::move(composition);
         target.Reset();
@@ -233,7 +248,41 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
         return S_OK;
     }
 
+    static HWND activeWindow() {
+        HWND focus = GetFocus();
+        HWND owner = focus ? GetAncestor(focus, GA_ROOT) : nullptr;
+        return owner == GetForegroundWindow() ? owner : nullptr;
+    }
+
+    void position(TfEditCookie cookie) {
+        HWND owner = activeWindow();
+        if (!owner || !target || !context) { candidates.hide(); return; }
+        ComPtr<ITfContextView> view;
+        RECT anchor{};
+        BOOL clipped = FALSE;
+        if (SUCCEEDED(context->GetActiveView(&view)) && view &&
+            SUCCEEDED(view->GetTextExt(cookie, target.Get(), &anchor, &clipped)) &&
+            anchor.bottom > anchor.top) {
+            candidates.position(owner, anchor);
+            return;
+        }
+        // Some controls cannot provide layout during their write lock. Prefer the
+        // system caret there; the next read-only pass can follow the actual span.
+        GUITHREADINFO info{sizeof(info)};
+        if (GetGUIThreadInfo(GetCurrentThreadId(), &info) && info.hwndCaret &&
+                info.rcCaret.bottom > info.rcCaret.top) {
+            anchor = info.rcCaret;
+            MapWindowPoints(info.hwndCaret, nullptr, reinterpret_cast<POINT*>(&anchor), 2);
+            candidates.position(owner, anchor);
+        } else candidates.hide();
+    }
+
     HRESULT apply(ITfContext* ctx, TfEditCookie cookie, wchar_t key) {
+        if (key == Position) {
+            if (!composition || !canEdit(ctx) || !ownsSelection(ctx, cookie)) return S_FALSE;
+            position(cookie);
+            return S_OK;
+        }
         if (key == Flush) {
             if (target && ownsSelection(ctx, cookie)) replace(cookie, shown);
             end(cookie);
@@ -268,7 +317,11 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
         }
         HRESULT hr = replace(cookie, reply.live, reply.start, reply.length);
         if (FAILED(hr)) { end(cookie); clear(); return hr; }
-        if (reply.pending) SetTimer(timer, 1, 15, nullptr);
+        choosing = reply.choosing;
+        pending = reply.pending;
+        candidates.update(timer, std::move(reply.options), reply.selected);
+        if (candidates.active()) position(cookie);
+        if (pending || candidates.active()) SetTimer(timer, 1, pending ? 15 : 120, nullptr);
         else KillTimer(timer, 1);
         return S_OK;
     }
@@ -281,8 +334,10 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
             switch (vk) {
                 case VK_BACK: return L'\b';
                 case VK_TAB: return GetKeyState(VK_SHIFT) < 0 ? 5 : L'\t';
-                case VK_LEFT: return target && GetKeyState(VK_SHIFT) >= 0 ? 5 : Flush;
-                case VK_RIGHT: return target && GetKeyState(VK_SHIFT) >= 0 ? L'\t' : Flush;
+                case VK_LEFT: return choosing && GetKeyState(VK_SHIFT) >= 0 ? 6 : Flush;
+                case VK_RIGHT: return choosing && GetKeyState(VK_SHIFT) >= 0 ? 7 : Flush;
+                case VK_UP: return choosing && GetKeyState(VK_SHIFT) >= 0 ? 4 : Flush;
+                case VK_DOWN: return choosing && GetKeyState(VK_SHIFT) >= 0 ? L' ' : Flush;
                 case VK_ESCAPE: return L'\x1b';
                 case VK_RETURN: return L'\r';
                 case VK_SPACE: return GetKeyState(VK_SHIFT) < 0 ? 4 : L' ';
@@ -421,7 +476,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE OnSetFocus(BOOL on) override {
         foreground = on != FALSE;
-        if (!foreground) finish(L'\r');
+        if (!foreground) { candidates.hide(); finish(L'\r'); }
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnTestKeyDown(ITfContext* ctx, WPARAM vk, LPARAM lp, BOOL* eaten) override {

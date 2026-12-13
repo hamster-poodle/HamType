@@ -5,14 +5,16 @@ namespace HamType;
 
 // The target is a UTF-16 range in Live, independent of the index in Options.
 public readonly record struct Update(string Commit, string Live, bool Pending, string Kana, string[] Options, int Selected,
-    int TargetStart = 0, int TargetLength = 0);
+    int TargetStart = 0, int TargetLength = 0, bool Choosing = false);
 
 // Called serially by one input context. No keystroke waits for inference. Only an explicit
 // commit/choice may briefly wait for a final reading (including a trailing single n).
 public sealed class Composer(Converter converter) : IDisposable
 {
     public const char Poll = '\0', Hiragana = '\x01', Katakana = '\x02', Latin = '\x03', Previous = '\x04';
-    public const char PreviousClause = '\x05', NextClause = '\t';
+    public const char PreviousClause = '\x05', Left = '\x06', Right = '\x07', NextClause = '\t';
+    // The TSF adapter sends an absolute list index for a click, never a sequence of simulated keys.
+    public const char FirstCandidate = '\u0100', LastCandidate = '\u013f';
     sealed class Sentence
     {
         public string Raw = "";
@@ -34,6 +36,7 @@ public sealed class Composer(Converter converter) : IDisposable
         Task<string[]>? candidates;
         int firstStep;
         public bool Pending => Job != null || candidates != null;
+        public bool Choosing => target != null || requests is { Count: > 0 };
 
         public void Collect(Converter converter, int wait = 0, char request = Poll)
         {
@@ -150,12 +153,12 @@ public sealed class Composer(Converter converter) : IDisposable
             if (target == null)
             {
                 // Before Space, one-click buttons require an unambiguous target.
+                if (Choosing) return default;
                 var (first, many) = Targets();
                 if (many || first < 0 || Last.Parts[first].Forms.Length < 2) return default;
                 return (Last.Parts[first], 0, 0);
             }
             var choice = candidates == null ? target : null;
-            if (!multiple) return (choice, 0, 0);
             for (int i = 0; i < selected; i++) prefix += Last.Parts[i].Value.Length;
             return (choice, prefix, target.Value.Length);
         }
@@ -173,6 +176,18 @@ public sealed class Composer(Converter converter) : IDisposable
 
         void Choose(Converter converter, char key)
         {
+            if (key is >= FirstCandidate and <= LastCandidate)
+            {
+                int index = key - FirstCandidate;
+                if (target != null && index < target.Forms.Length) Pick(index - target.Pick);
+                return;
+            }
+            if (key is Left or Right)
+            {
+                if (target == null) return;
+                if (!multiple) { Pick(key == Left ? -1 : 1); return; }
+                key = key == Left ? PreviousClause : NextClause;
+            }
             int delta = key == Previous ? -1 : key == ' ' ? 1 : 0;
             if (target != null && delta != 0)
             {
@@ -283,7 +298,8 @@ public sealed class Composer(Converter converter) : IDisposable
                 Schedule(true);
                 current.Override = key;
                 break;
-            case ' ': case Previous: case NextClause: case PreviousClause:
+            case ' ': case Previous: case NextClause: case PreviousClause: case Left: case Right:
+            case >= FirstCandidate and <= LastCandidate:
                 Schedule(true);
                 current.Collect(converter, 120, key);
                 break;
@@ -314,7 +330,8 @@ public sealed class Composer(Converter converter) : IDisposable
         var (choice, start, length) = current.Choice(live.Length);
         live.Append(current.Render());
         return new(committed.ToString(), live.ToString(), current.Pending || sealedLines.Count > 0,
-            current.Reading.Kana + current.Reading.Tail, choice?.Forms ?? [], choice?.Pick ?? -1, start, length);
+            current.Reading.Kana + current.Reading.Tail, choice?.Forms ?? [], choice?.Pick ?? -1, start, length,
+            current.Choosing);
     }
 
     public void Dispose() => Reset();

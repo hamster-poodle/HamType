@@ -9,7 +9,7 @@ if not exist out mkdir out
 if not defined HAMTYPE_APP set "HAMTYPE_APP=app"
 if not exist "%HAMTYPE_APP%" mkdir "%HAMTYPE_APP%"
 set "FLAGS=/nologo /utf-8 /std:c++17 /EHsc /permissive- /W4 /O2 /MT /DUNICODE /D_UNICODE /Foout\\"
-set "LIBS=ole32.lib oleaut32.lib advapi32.lib user32.lib uuid.lib"
+set "LIBS=ole32.lib oleaut32.lib advapi32.lib user32.lib uuid.lib gdi32.lib comctl32.lib"
 if "%2"=="diagnostics" set "FLAGS=%FLAGS% /DHAMTYPE_DIAGNOSTICS"
 if "%1"=="installed-test" goto test
 if "%1"=="test-only" goto test

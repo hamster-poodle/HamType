@@ -14,8 +14,8 @@ static class Program
         if (args.Length == 1 && Setup.Handles(args[0])) return Setup.Run(args[0]);
         // Already-open applications may still have the old TIP mapped after an update.
         if (args is ["--engine"]) return Broker.Serve(null);
-        if (args is ["--engine", var instanceV2, "v2"] && ulong.TryParse(instanceV2, out var idV2))
-            return Broker.Serve(idV2, 2);
+        if (args is ["--engine", var instanceId, "v2" or "v3"] && ulong.TryParse(instanceId, out var brokerId))
+            return Broker.Serve(brokerId, args[2] == "v3" ? 3 : 2);
         if (args is ["--engine", ..])
             return args is [_, var instance] && ulong.TryParse(instance, out var id) ? Broker.Serve(id) : 1;
         return Desktop.Run(args);
@@ -81,16 +81,34 @@ static class Broker
                 }
                 string text = committed + result.Live;
                 if (text.Length > 16000) break;
-                int header = version == 2 ? 8 : 4;
-                byte[] reply = new byte[header + text.Length * 2];
-                reply[0] = result.Pending ? (byte)1 : (byte)0;
+                int header = version switch { 3 => 12, 2 => 8, _ => 4 };
+                bool choosing = version == 3 && result.Choosing;
+                var options = choosing && result.Options.Length > 1 ? result.Options : [];
+                int bytes = header + text.Length * 2;
+                int listBytes = 0;
+                foreach (string item in options) listBytes += 2 + item.Length * 2;
+                // The composition always takes priority over the optional list.
+                if (bytes + listBytes > 32768) { options = []; listBytes = 0; }
+                byte[] reply = new byte[bytes + listBytes];
+                reply[0] = (byte)((result.Pending ? 1 : 0) | (choosing ? 2 : 0));
                 BitConverter.TryWriteBytes(reply.AsSpan(2), (ushort)committed.Length);
-                if (version == 2)
+                if (version >= 2)
                 {
                     BitConverter.TryWriteBytes(reply.AsSpan(4), (ushort)result.TargetStart);
                     BitConverter.TryWriteBytes(reply.AsSpan(6), (ushort)result.TargetLength);
                 }
+                if (version == 3)
+                {
+                    BitConverter.TryWriteBytes(reply.AsSpan(8), (ushort)result.Live.Length);
+                    BitConverter.TryWriteBytes(reply.AsSpan(10), (ushort)(options.Length > 0 ? result.Selected : 0));
+                }
                 Encoding.Unicode.GetBytes(text, reply.AsSpan(header));
+                foreach (string item in options)
+                {
+                    BitConverter.TryWriteBytes(reply.AsSpan(bytes), (ushort)item.Length);
+                    bytes += 2;
+                    bytes += Encoding.Unicode.GetBytes(item, reply.AsSpan(bytes));
+                }
                 await pipe.WriteAsync(reply);
             }
         }

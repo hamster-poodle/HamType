@@ -65,7 +65,7 @@ try
         Check((await Type(".")).Commit == expected + "。", "Punctuation");
     }
     var a = await Type("hashi");
-    Check(a.Live == "橋", a.Live);
+    Check(a.Live == "橋" && !a.Choosing, a.Live);
     var chosen = await Type(" ");
     Check(chosen.Live == "箸", chosen.Live);
     Check((await Type("wo")).Live.StartsWith("箸"), "manual choice not retained");
@@ -80,11 +80,13 @@ try
     Check((await Type("aoi")).Live == "青い", "Space must not be needed for the initial conversion");
     var alternative = await Type(" ");
     Console.WriteLine("あおい → " + string.Join(" / ", alternative.Options));
-    Check(alternative.Live == "葵" && alternative.Options[alternative.Selected] == "葵" &&
+    Check(alternative.Choosing && alternative.Live == "葵" && alternative.Options[alternative.Selected] == "葵" &&
         alternative.Options.Contains("青い") && alternative.Options.Contains("あおい") &&
         alternative.Options.Contains("アオイ") && alternative.Options.Length == alternative.Options.Distinct().Count(),
         "Missing or duplicate dictionary choices for あおい");
-    Check((await Type("\u0004")).Live == "青い", "Reverse candidate");
+    Check((await Type("\u0006")).Live == "青い", "Single-word Left");
+    Check((await Type("\u0006")).Live == alternative.Options[^1], "Left wraps to the last candidate");
+    Check((await Type("\u0007")).Live == "青い", "Right wraps to the first candidate");
     for (int i = 0; i < alternative.Options.Length; i++)
         Check((await Type(" ")).Live == alternative.Options[(i + 1) % alternative.Options.Length], "Candidate cycle");
     Check((await Type(" desu")).Live == "葵です", "Manual phrase lost on continued input");
@@ -102,7 +104,7 @@ try
     Console.WriteLine("PASS: Windows dictionary alternatives, phrase boundaries, reverse cycle and manual spelling");
     static void Focus(Update state, string text, string target, int start)
     {
-        Check(state.Live == text && state.Commit == "" && state.TargetStart == start &&
+        Check(state.Choosing && state.Live == text && state.Commit == "" && state.TargetStart == start &&
             state.TargetLength == target.Length && state.Live.Substring(start, target.Length) == target &&
             state.Selected >= 0 && state.Options[state.Selected] == target,
             $"Expected {target} at {start} in {text}, got {state.Live} [{state.TargetStart},{state.TargetLength}]");
@@ -114,8 +116,13 @@ try
     var name = await Type(" ");
     Focus(name, original, "青井", 0);
     Check(name.Options.Contains("葵") && !name.Options.Contains("仕様"), "Wrong first candidates");
-    Focus(await Type("\u0005"), original, "しよう", 7);
-    Focus(await Type("\u0005"), original, "連絡", 5);
+    Console.WriteLine("青井 → " + string.Join(" / ", name.Options));
+    var verb = await Type("\u0006");
+    Focus(verb, original, "しよう", 7);
+    Console.WriteLine("しよう → " + string.Join(" / ", verb.Options));
+    var contact = await Type("\u0006");
+    Focus(contact, original, "連絡", 5);
+    Console.WriteLine("連絡 → " + string.Join(" / ", contact.Options));
     Focus(await Type("\t\t "), corrected, "葵", 0);
     Focus(await Type("\t"), corrected, "連絡", 4);
     Focus(await Type("\t "), "葵さんと連絡仕様", "仕様", 6);
@@ -123,9 +130,15 @@ try
     Focus(await Type("\u0005\u0004"), corrected, "しよう", 6);
     Focus(await Type("\t"), corrected, "葵", 0);
     var committed = await Type("\r");
-    Check(committed.Commit == corrected && committed.TargetLength == 0 && !session.Active, "Confirm from first clause");
+    Check(committed.Commit == corrected && committed.TargetLength == 0 && !committed.Choosing &&
+        committed.Options.Length == 0 && !session.Active, "Confirm from first clause");
+    var clicked = await Type(keys + " " + (char)(Composer.FirstCandidate + Array.IndexOf(name.Options, "葵")));
+    Focus(clicked, corrected, "葵", 0);
+    Focus(await Type("\u0007\u0007 "), "葵さんと連絡仕様", "仕様", 6);
+    Focus(await Type("\u0004\u0007"), corrected, "葵", 0);
+    Check(!(await Type("\x1b")).Choosing && !session.Active, "Esc left the list open");
     var continued = await Type(keys + "  ne");
-    Check(continued.Live == corrected + "ね" && continued.TargetLength == 0, $"Continued input: {continued.Live}");
+    Check(!continued.Choosing && continued.Live == corrected + "ね" && continued.TargetLength == 0, $"Continued input: {continued.Live}");
     session.Reset();
     Focus(await Type("aoisantoaoisann \t "), "青井さんと葵さん", "葵", 5);
     Focus(await Type("\u0005 "), "葵さんと葵さん", "葵", 0);
