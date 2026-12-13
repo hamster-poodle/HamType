@@ -29,11 +29,10 @@ HRESULT changeProfile(bool install) {
         LONG err = RegDeleteTreeW(HKEY_LOCAL_MACHINE, key.c_str());
         return err == ERROR_SUCCESS || err == ERROR_FILE_NOT_FOUND ? hr : HRESULT_FROM_WIN32(err);
     }
-    const auto folder = directory();
-    const auto icon = folder + L"HamTypeTip.dll";
+    const auto icon = modulePath();
     const auto com = key + L"\\InprocServer32";
     CHECK_HR(setString(key, nullptr, L"HamType"));
-    CHECK_HR(setString(com, nullptr, folder + L"HamTypeTip.dll"));
+    CHECK_HR(setString(com, nullptr, icon));
     CHECK_HR(setString(com, L"ThreadingModel", L"Apartment"));
     CHECK_HR(profiles->Register(serviceId));
     CHECK_HR(profiles->AddLanguageProfile(serviceId, japanese, profileId,

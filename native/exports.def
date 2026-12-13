@@ -1,4 +1,4 @@
-LIBRARY HamTypeTip
+LIBRARY HamTypeHost
 EXPORTS
     DllCanUnloadNow PRIVATE
     DllGetClassObject PRIVATE

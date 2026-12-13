@@ -10,11 +10,14 @@ namespace HamType;
 // Only the machine-wide TSF registration runs elevated. Enabling the layout is per user.
 internal static class Setup
 {
-    const string Profile = "0x0411:{30EEBBF2-C632-4FD5-95D4-6D35957A0E2D}{21D17ED5-715B-455E-8567-C976F0553476}";
-    const string ComKey = @"SOFTWARE\Classes\CLSID\{30EEBBF2-C632-4FD5-95D4-6D35957A0E2D}\InprocServer32";
+    const string Service = "{E17E1B94-B8F0-46A7-BE60-430B037F06BB}";
+    const string LegacyService = "{30EEBBF2-C632-4FD5-95D4-6D35957A0E2D}";
+    const string Profile = "0x0411:" + Service + "{37C551A1-6098-4693-971A-236630BDD0C6}";
+    const string LegacyProfile = "0x0411:" + LegacyService + "{21D17ED5-715B-455E-8567-C976F0553476}";
     static readonly string Target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "HamType");
-    static readonly string Tip = Path.Combine(Target, "HamTypeTip.dll");
+    const string Host = "HamTypeHost.dll", Legacy = "HamTypeTip.dll";
     const string Manifest = "HamType.files";
+    const uint UninstallProfile = 1, DefaultProfile = 2;
     [DllImport("input.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     static extern bool InstallLayoutOrTip(string profile, uint flags);
@@ -41,14 +44,46 @@ internal static class Setup
         shortcut.Save();
     }
 
-    static void Register(bool install)
+    static string ComKey(string file) => $@"SOFTWARE\Classes\CLSID\{(file == Host ? Service : LegacyService)}\InprocServer32";
+
+    // Windows 11 stores the user's input IDs without the API's 0x prefix.
+    static bool Listed(string profile)
     {
+        using var language = Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile\ja");
+        return language?.GetValue(profile[2..]) is int;
+    }
+
+    static bool LegacyDefault()
+    {
+        using var user = Registry.CurrentUser.OpenSubKey(@"Control Panel\International\User Profile");
+        return string.Equals(user?.GetValue("InputMethodOverride") as string, LegacyProfile[2..],
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    static string? InstalledHost()
+    {
+        string? found = null;
+        foreach (string file in new[] { Host, Legacy })
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(ComKey(file));
+            if (key == null) continue;
+            if (found != null || !string.Equals(key.GetValue("") as string, Path.Combine(Target, file), StringComparison.OrdinalIgnoreCase)
+                || !File.Exists(Path.Combine(Target, file)) || !Files(Target).Any(f => f.Name == file))
+                throw new InvalidOperationException("既存のフォルダと HamType の登録が一致しません。");
+            found = file;
+        }
+        return found;
+    }
+
+    static void Register(string file, bool install)
+    {
+        string tip = Path.Combine(Target, file);
         using var process = Process.Start(new ProcessStartInfo(
             Path.Combine(Environment.SystemDirectory, "regsvr32.exe"),
-            $"{(install ? "" : "/u ")} /s \"{Tip}\"") { UseShellExecute = false })!;
+            $"{(install ? "" : "/u ")} /s \"{tip}\"") { UseShellExecute = false })!;
         process.WaitForExit();
-        using var key = Registry.LocalMachine.OpenSubKey(ComKey);
-        if (process.ExitCode != 0 || install != string.Equals(key?.GetValue("") as string, Tip, StringComparison.OrdinalIgnoreCase))
+        using var key = Registry.LocalMachine.OpenSubKey(ComKey(file));
+        if (process.ExitCode != 0 || install != string.Equals(key?.GetValue("") as string, tip, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException($"Windows の入力方式を{(install ? "登録" : "解除")}できませんでした。");
     }
 
@@ -105,59 +140,86 @@ internal static class Setup
         if (Directory.Exists(pending)) deleteOnReboot(pending);
     }
 
-    // Explorer and other text hosts can keep a mapped TIP until they exit. Rename
-    // changed files on the same volume instead of unregistering the active profile.
-    internal static void Update(string target, string staging, Action register)
+    // Leave the previous input module reachable while its manifest is current.
+    // During migration Windows may activate the new host inside Register, so
+    // it needs a complete manifest before we enable it.
+    internal static void Update(string target, string staging, Action<string, bool> register, Action<string>? defer = null)
     {
         CheckTree(target);
         var names = StringComparer.OrdinalIgnoreCase;
         var installed = Files(target).ToDictionary(f => f.Name, f => f.Hash, names);
         var next = Files(staging).ToDictionary(f => f.Name, f => f.Hash, names);
-        if (!installed.ContainsKey("HamTypeTip.dll") || !installed.ContainsKey("HamType.exe"))
+        string previous = installed.ContainsKey(Host) ? Host : Legacy;
+        if (!installed.ContainsKey(previous) || !installed.ContainsKey("HamType.exe") ||
+            !next.ContainsKey(Host) || !next.ContainsKey("HamType.exe"))
             throw new InvalidDataException(Manifest);
         foreach (var (name, hash) in installed)
             if (Hash(Path.Combine(target, name)) != hash)
                 throw new InvalidDataException($"インストール後に変更されたファイルがあります：{name}");
 
         string suffix = "." + Guid.NewGuid().ToString("N") + ".old";
+        string marker = Path.Combine(staging, Manifest), current = Path.Combine(target, Manifest);
+        string? backup = previous == Legacy ? marker + suffix : null;
         var saved = new Stack<string>();
         var placed = new Stack<string>();
-        bool registering = false;
+        bool registering = false, retiring = false;
         try
         {
-            foreach (string name in installed.Keys.Union(next.Keys, names).Append(Manifest))
+            foreach (var (name, hash) in next)
             {
-                if (installed.TryGetValue(name, out var old) && next.GetValueOrDefault(name) == old) continue;
+                if (installed.TryGetValue(name, out var old) && hash == old) continue;
                 string path = Path.Combine(target, name);
-                if (old != null || name == Manifest)
+                if (old != null)
                 {
                     File.Move(path, path + suffix);
                     saved.Push(path);
                 }
-                if (!next.ContainsKey(name) && name != Manifest) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 File.Move(Path.Combine(staging, name), path);
                 placed.Push(path);
             }
-            registering = true;
-            register();
+            File.SetLastWriteTimeUtc(marker, DateTime.UtcNow);
+            File.Replace(marker, current, backup);
+            // Only the migration from the monolithic TIP needs a new Windows
+            // identity. Re-registering a running host could end a composition.
+            if (previous == Legacy)
+            {
+                registering = true;
+                register(Host, true);
+                retiring = true;
+                register(Legacy, false);
+            }
         }
         catch
         {
-            foreach (string path in placed) File.Move(path, Path.Combine(staging, Path.GetRelativePath(target, path)));
-            foreach (string path in saved) File.Move(path + suffix, path);
-            if (registering) register(); // restore the previous DLL's profile and icon
+            try
+            {
+                try { if (retiring) register(Legacy, true); }
+                finally { if (registering) register(Host, false); }
+            }
+            finally
+            {
+                if (registering) File.Replace(backup!, current, marker);
+                foreach (string path in placed) File.Move(path, Path.Combine(staging, Path.GetRelativePath(target, path)));
+                foreach (string path in saved) File.Move(path + suffix, path);
+            }
             throw;
         }
-        DeleteFiles(target, saved.Select(path => path + suffix), DeleteOnReboot);
+        var removed = installed.Keys.Except(next.Keys, names).Select(name => Path.Combine(target, name));
+        DeleteFiles(target, saved.Select(path => path + suffix).Concat(removed), defer ?? DeleteOnReboot);
+    }
+
+    static void CheckExports(string path, params string[] names)
+    {
+        nint module = NativeLibrary.Load(path, typeof(Setup).Assembly, DllImportSearchPath.System32);
+        try { foreach (string name in names) NativeLibrary.GetExport(module, name); }
+        finally { NativeLibrary.Free(module); }
     }
 
     static void Install()
     {
-        using var prior = Registry.LocalMachine.OpenSubKey(ComKey);
-        bool update = Directory.Exists(Target) && File.Exists(Path.Combine(Target, Manifest)) &&
-            string.Equals(prior?.GetValue("") as string, Tip, StringComparison.OrdinalIgnoreCase);
-        if (!update && (Directory.Exists(Target) || File.Exists(Target) || prior != null))
+        bool update = InstalledHost() != null;
+        if (!update && (Directory.Exists(Target) || File.Exists(Target)))
             throw new InvalidOperationException("既存のフォルダと HamType の登録が一致しません。");
         var source = AppContext.BaseDirectory;
         var staging = Target + "." + Guid.NewGuid().ToString("N");
@@ -172,16 +234,23 @@ internal static class Setup
                 File.Copy(Path.Combine(source, name), dest);
                 if (Hash(dest) != hash) throw new InvalidDataException(name);
             }
+            // The native loader consumes the first record as ASCII, without a BOM.
+            var input = System.Text.RegularExpressions.Regex.Match(
+                System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(staging, Manifest))),
+                @"\A[0-9A-F]{64}  (HamTypeInput\.[0-9A-F]{32}\.dll)\r?\n");
+            if (!input.Success) throw new InvalidDataException(Manifest);
             foreach (string relative in new[] { "HamType.exe", "HamType.dll", "HamType.Engine.dll", "HamType.ico",
-                         "HamTypeTip.dll", @"models\mmbert.onnx", @"models\mmbert.bpe" })
+                         Host, @"models\mmbert.onnx", @"models\mmbert.bpe" })
                 if (!File.Exists(Path.Combine(staging, relative))) throw new FileNotFoundException(relative);
-            if (update) { Update(Target, staging, () => Register(true)); return; }
+            CheckExports(Path.Combine(staging, Host), "DllGetClassObject", "DllRegisterServer", "DllUnregisterServer");
+            CheckExports(Path.Combine(staging, input.Groups[1].Value), "HamTypeCreateInputV1", "HamTypeCanUnload");
+            if (update) { Update(Target, staging, Register); return; }
             Directory.Move(staging, Target);
-            try { Register(true); }
+            try { Register(Host, true); }
             catch
             {
-                try { Register(false); } catch (InvalidOperationException) { }
-                using var remaining = Registry.LocalMachine.OpenSubKey(ComKey);
+                try { Register(Host, false); } catch (InvalidOperationException) { }
+                using var remaining = Registry.LocalMachine.OpenSubKey(ComKey(Host));
                 if (remaining == null) Directory.Delete(Target, true);
                 throw;
             }
@@ -211,10 +280,8 @@ internal static class Setup
 
     static void Uninstall()
     {
-        using var key = Registry.LocalMachine.OpenSubKey(ComKey);
-        if (!string.Equals(key?.GetValue("") as string, Tip, StringComparison.OrdinalIgnoreCase) || !File.Exists(Tip))
-            throw new InvalidOperationException("この HamType の登録は見つかりません。");
-        Remove(Target, () => Register(false), DeleteOnReboot);
+        string file = InstalledHost() ?? throw new InvalidOperationException("この HamType の登録は見つかりません。");
+        Remove(Target, () => Register(file, false), DeleteOnReboot);
     }
 
     public static int Run(string action)
@@ -224,16 +291,23 @@ internal static class Setup
             if (action == "--register") { Install(); return 0; }
             if (action == "--unregister") { Uninstall(); return 0; }
             bool add = action == "--install";
+            string? previous = InstalledHost();
+            bool enable = add && (previous != Host || !Listed(Profile));
+            bool keepDefault = enable && previous == Legacy && LegacyDefault();
             if (!add && string.Equals(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory), Target, StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("配布フォルダの Uninstall.cmd を実行してください。");
             using var process = Process.Start(new ProcessStartInfo(Environment.ProcessPath!, add ? "--register" : "--unregister")
                 { UseShellExecute = true, Verb = "runas" })!;
             process.WaitForExit();
             if (process.ExitCode != 0) return process.ExitCode;
-            StartMenu(add);
-            if (!InstallLayoutOrTip(Profile, add ? 0u : 1u) && add)
+            if (enable && !InstallLayoutOrTip(Profile, keepDefault ? DefaultProfile : 0))
                 throw new InvalidOperationException("登録済みです。Windows の日本語キーボードに HamType を追加してください。");
-            string status = add ? "Win + Space で HamType を選べます。" : "HamType の登録を解除しました。";
+            if (previous == Legacy || Listed(LegacyProfile)) InstallLayoutOrTip(LegacyProfile, UninstallProfile);
+            if (!add && previous == Host) InstallLayoutOrTip(Profile, UninstallProfile);
+            StartMenu(add);
+            string status = !add ? "HamType の登録を解除しました。" : previous == Legacy
+                ? "Win + Space で HamType を選び直してください。"
+                : enable ? "Win + Space で HamType を選べます。" : "HamType を更新しました。";
             if (!add && Directory.Exists(Target)) status += $"\n残っているファイルの場所：{Target}";
             MessageBox.Show(status, "HamType");
             return 0;

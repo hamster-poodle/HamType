@@ -32,7 +32,7 @@ try {
         $_.StartsWith("$base\", [StringComparison]::OrdinalIgnoreCase) -and $_ -notlike '*.lib'
     } | Sort-Object -Unique)
     if ($outputs -notcontains "$base\HamType.exe") { throw 'No matching publish manifest.' }
-    $outputs += "$base\HamTypeTip.dll"
+    $outputs += "$base\HamTypeHost.dll"
     foreach ($relative in $modelFiles) {
         $from = "$PSScriptRoot\deps\$relative"
         $to = Join-Path $base $relative
@@ -91,14 +91,29 @@ try {
         $hash = (Get-FileHash -LiteralPath $file).Hash
         "$hash  $([IO.Path]::GetRelativePath($base,$file))"
     }
+    # The first record is also the host's atomic release pointer. Derive the
+    # generation from the entire payload, including engine-only updates.
+    $inputHash = (Get-FileHash 'out\HamTypeInput.dll').Hash
+    $identity = [Text.Encoding]::UTF8.GetBytes($inputHash + ($manifest -join "`n"))
+    $generation = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($identity)).Substring(0,32)
+    $inputName = "HamTypeInput.$generation.dll"
+    $previous = if (Test-Path "$base\HamType.files") { Get-Content "$base\HamType.files" -TotalCount 1 }
+    [IO.File]::Move("$PSScriptRoot\out\HamTypeInput.dll", "$base\$inputName", $true)
+    $manifest = @("$inputHash  $inputName") + $manifest
     $manifest | Set-Content "$base\HamType.files" -Encoding utf8NoBOM
+    if ($previous -cmatch '^([A-F0-9]{64})  (HamTypeInput\.[A-F0-9]{32}\.dll)$' -and $Matches[2] -ne $inputName) {
+        $old = "$base\$($Matches[2])"
+        if ((Test-Path -LiteralPath $old) -and (Get-FileHash -LiteralPath $old).Hash -eq $Matches[1]) {
+            Remove-Item -LiteralPath $old
+        }
+    }
 
     if ($Test) {
         dotnet run --project tests/Check.csproj -c Release -- "$base\models"
         if ($LASTEXITCODE) { throw 'Engine test failed' }
-        dotnet run --project tests/Window/Window.csproj -c Release -- "$base\models"
+        dotnet run --project tests/Window/Window.csproj -c Release -- "$base\models" "$PSScriptRoot\out\tsf.exe"
         if ($LASTEXITCODE) { throw 'WPF test failed' }
-        & ./out/tsf.exe "$base\HamTypeTip.dll"
+        & ./out/tsf.exe "$base\HamTypeHost.dll"
         if ($LASTEXITCODE) { throw 'TSF test failed' }
     }
     if ($Zip) {

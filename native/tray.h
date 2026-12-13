@@ -17,8 +17,10 @@ class Tray final : public ITfLangBarItemButton, public ITfSource, private Ref {
     };
     ComPtr<ITfLangBarItemSink> sink;
     bool japaneseMode = true;
+    bool tracking = false;
 
 public:
+    bool inMenu() const { return tracking; }
     void setMode(bool enable) {
         japaneseMode = enable;
         if (sink) sink->OnUpdate(TF_LBI_TOOLTIP);
@@ -133,8 +135,10 @@ public:
             SetForegroundWindow(owner);
         }
         // No WM_COMMAND is sent into the application the user is editing.
+        tracking = true;
         UINT id = TrackPopupMenuEx(popup, TPM_NONOTIFY | TPM_RETURNCMD | TPM_RIGHTBUTTON,
             pt.x, pt.y, owner, area ? &pos : nullptr);
+        tracking = false;
         DestroyMenu(popup);
         if (temporary) DestroyWindow(owner);
         return id ? OnMenuSelect(id) : S_OK;

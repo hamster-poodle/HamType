@@ -15,7 +15,9 @@ if "%1"=="installed-test" goto test
 if "%1"=="test-only" goto test
 rc /nologo /fo out\icons.res native\icons.rc
 if errorlevel 1 exit /b 1
-cl %FLAGS% /LD native\tip.cpp native\registration.cpp out\icons.res /Fe"%HAMTYPE_APP%\HamTypeTip.dll" /link /DEF:native\exports.def /IMPLIB:out\HamTypeTip.lib %LIBS%
+cl %FLAGS% /LD native\host.cpp native\registration.cpp out\icons.res /Fe"%HAMTYPE_APP%\HamTypeHost.dll" /link /Brepro /DEF:native\exports.def /IMPLIB:out\HamTypeHost.lib %LIBS%
+if errorlevel 1 exit /b 1
+cl %FLAGS% /LD native\tip.cpp out\icons.res /Feout\HamTypeInput.dll /link /Brepro /IMPLIB:out\HamTypeInput.lib %LIBS%
 if errorlevel 1 exit /b 1
 if not "%1"=="test" exit /b 0
 :test

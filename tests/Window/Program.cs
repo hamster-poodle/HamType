@@ -17,32 +17,39 @@ static class TestWindow
         string target = Directory.CreateDirectory(Path.Combine(root, "installed")).FullName;
         string stage = Directory.CreateDirectory(Path.Combine(root, "staging")).FullName;
         string tip = Path.Combine(target, "HamTypeTip.dll");
+        string host = Path.Combine(target, "HamTypeHost.dll");
         string exe = Path.Combine(target, "HamType.exe");
         string extra = Path.Combine(target, "notes.txt");
         File.WriteAllText(extra, "keep");
         File.Copy(dll, tip);
         File.WriteAllText(exe, "previous");
-        File.WriteAllText(Path.Combine(stage, "HamTypeTip.dll"), "updated");
+        File.WriteAllText(Path.Combine(stage, "HamTypeHost.dll"), "updated");
         File.WriteAllText(Path.Combine(stage, "HamType.exe"), "updated");
         static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
         foreach (string dir in new[] { target, stage })
-            File.WriteAllLines(Path.Combine(dir, "HamType.files"), new[] { "HamTypeTip.dll", "HamType.exe" }
+            File.WriteAllLines(Path.Combine(dir, "HamType.files"), new[] { dir == target ? "HamTypeTip.dll" : "HamTypeHost.dll", "HamType.exe" }
                 .Select(name => $"{Hash(Path.Combine(dir, name))}  {name}"));
+        string original = Hash(Path.Combine(target, "HamType.files"));
+        string replacement = Hash(Path.Combine(stage, "HamType.files"));
 
         File.WriteAllText(exe, "custom");
-        try { Setup.Update(target, stage, () => { }); throw new Exception("Modified file replaced"); }
+        try { Setup.Update(target, stage, (_, _) => { }); throw new Exception("Modified file replaced"); }
         catch (InvalidDataException) { }
         if (File.ReadAllText(exe) != "custom") throw new Exception("Lost local change");
         File.WriteAllText(exe, "previous");
-        int calls = 0;
+        List<(string File, bool Install)> calls = [];
         var mapped = NativeLibrary.Load(tip);
         try
         {
             try
             {
-                Setup.Update(target, stage, () =>
+                Setup.Update(target, stage, (file, add) =>
                 {
-                    if (++calls == 1) throw new InvalidOperationException("registration failed");
+                    if (Hash(Path.Combine(target, "HamType.files")) != replacement ||
+                        File.ReadAllText(host) != "updated" || File.ReadAllText(exe) != "updated")
+                        throw new Exception("Registered before the new host was ready");
+                    calls.Add((file, add));
+                    if (calls.Count == 2) throw new InvalidOperationException("registration failed");
                     if (Hash(tip) != Hash(dll)) throw new Exception("Wrong rollback DLL");
                 });
                 throw new Exception("Registration failure was lost");
@@ -50,17 +57,23 @@ static class TestWindow
             catch (InvalidOperationException e) when (e.Message == "registration failed") { }
         }
         finally { NativeLibrary.Free(mapped); }
-        if (calls != 2 || File.ReadAllText(exe) != "previous") throw new Exception("Update rollback failed");
-        Setup.Update(target, stage, () => ++calls);
-        if (calls != 3 || File.ReadAllText(tip) != "updated" || File.ReadAllText(exe) != "updated" ||
+        if (!calls.SequenceEqual([("HamTypeHost.dll", true), ("HamTypeTip.dll", false),
+                ("HamTypeTip.dll", true), ("HamTypeHost.dll", false)]) ||
+            File.ReadAllText(exe) != "previous" || File.Exists(host) ||
+            Hash(Path.Combine(target, "HamType.files")) != original) throw new Exception("Update rollback failed");
+        calls.Clear();
+        Setup.Update(target, stage, (file, add) => calls.Add((file, add)));
+        if (!calls.SequenceEqual([("HamTypeHost.dll", true), ("HamTypeTip.dll", false)]) ||
+            File.Exists(tip) || File.ReadAllText(host) != "updated" || File.ReadAllText(exe) != "updated" ||
             File.ReadAllText(extra) != "keep" || Directory.GetFiles(target).Length != 4)
             throw new Exception("Update did not preserve unrelated files");
         Console.WriteLine("PASS: upgrade, mapped TIP rollback, modified and unrelated file preservation");
 
         File.WriteAllText(exe, "edited");
         var userFolder = Directory.CreateDirectory(Path.Combine(target, "my folder"));
-        Setup.Remove(target, () => ++calls, _ => throw new Exception("Unexpected deferred delete"));
-        if (calls != 4 || File.Exists(tip) || File.ReadAllText(exe) != "edited" ||
+        int removals = 0;
+        Setup.Remove(target, () => ++removals, _ => throw new Exception("Unexpected deferred delete"));
+        if (removals != 1 || File.Exists(host) || File.ReadAllText(exe) != "edited" ||
             File.ReadAllText(extra) != "keep" || !userFolder.Exists)
             throw new Exception("Uninstall did not preserve other files");
 
@@ -76,8 +89,8 @@ static class TestWindow
         List<string> pending = [];
         try
         {
-            Setup.Remove(clean, () => ++calls, pending.Add);
-            if (calls != 5 || Directory.Exists(clean)) throw new Exception("Uninstall blocked reinstall");
+            Setup.Remove(clean, () => ++removals, pending.Add);
+            if (removals != 2 || Directory.Exists(clean)) throw new Exception("Uninstall blocked reinstall");
             Directory.CreateDirectory(clean);
             File.Copy(dll, active);
         }
@@ -99,7 +112,8 @@ static class TestWindow
         var temp = Directory.CreateTempSubdirectory("HamType-window-");
         try
         {
-            CheckUpdate(temp.FullName, Path.GetFullPath(Path.Combine(args[0], "..", "HamTypeTip.dll")));
+            CheckUpdate(temp.FullName, Path.GetFullPath(Path.Combine(args[0], "..", "HamTypeHost.dll")));
+            if (args.Length > 1) LiveUpdate.Check(Path.GetFullPath(Path.Combine(args[0], "..")), args[1]);
             var words = new WordBook(Path.Combine(temp.FullName,"local.json"));
             using var converter = new Converter(words, Path.GetFullPath(args[0]));
             var window = new MainWindow(converter) { ShowActivated = false, ShowInTaskbar = false };

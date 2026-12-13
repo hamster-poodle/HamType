@@ -70,11 +70,13 @@
 
 Windowsの日本語変換機能（`IFELanguage`）で文を区切り、最初の漢字を求めます。未登録の文節で候補を選ぶときは、Windowsの `TextConversionGenerator` でその文節の読みを検索します。「要注意語」に複数の表記を登録した日本語の読みが単語の区切りに合うと、PC内の **mmBERT-small** が候補を比べます。短い文や候補の点差が小さいときは最初の表記を残すため、意図と違うこともあります。長い文は読み約72文字で区切ります。確定済みの文は書き換えません。
 
-HamTypeは変換のために入力文を外部へ送信せず、入力履歴をファイルに保存しません。IMEでは `HamTypeTip.dll` が同じユーザーの `HamType.exe --engine` とPC内の名前付きパイプで通信します。辞書は `%LOCALAPPDATA%\HamType\words.json`、設定は同じフォルダの `settings.json` に保存します。入力画面とIMEは同じ辞書と設定を使います。
+HamTypeは変換のために入力文を外部へ送信せず、入力履歴をファイルに保存しません。IMEでは `HamTypeHost.dll` が読み込んだ `HamTypeInput.*.dll` が、同じユーザーの `HamType.exe --engine` とPC内の名前付きパイプで通信します。辞書は `%LOCALAPPDATA%\HamType\words.json`、設定は同じフォルダの `settings.json` に保存します。入力画面とIMEは同じ辞書と設定を使います。
 
 ## 更新と削除
 
-- **更新**：入力中の文を確定し、HamTypeのウィンドウを閉じます。新版のZIPを別のフォルダに展開し、`Install.cmd` を実行します。辞書と設定は引き継がれます。更新前から開いているアプリには旧版の入力機能が残ることがあります。作業を保存してから、該当アプリを完全に終了し、開き直してください。
+- **更新**：新版のZIPを別のフォルダに展開し、初回と同じ `Install.cmd` を実行します。アンインストールは不要です。辞書と設定は引き継がれます。
+  - **Preview 8以前からの更新**：入力中の文を確定してから更新し、使いたいアプリで **Win + Space → HamType** を選び直します。
+  - **Preview 9以降からの更新**：アプリを開いたまま次の入力から新版を使えます。変換中なら、その文を確定するか取り消すまで、今の候補から選べます。
 - **削除**：Win + Spaceで別の入力方式に切り替え、HamTypeを閉じ、展開したフォルダの `Uninstall.cmd` を実行します。展開先を消した場合は[配布ZIP](README.md)を再度展開してください。使用中のファイルは再起動後に削除されることがあります。
 - **入力画面だけ試した場合**：ウィンドウを閉じて展開したフォルダを削除します。
 - **辞書と設定**：削除後も残ります。不要なら `%LOCALAPPDATA%\HamType` の中の `words.json` と `settings.json` を削除してください。
@@ -84,7 +86,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.8-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.9-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -93,12 +95,12 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。初回は[リリース](https://github.com/hamster-poodle/HamType/releases)のWindows版ZIPを指定します。`prepare.ps1` がモデル、トークナイザー、モデルのライセンスだけを取り出し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.8-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.9-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 ```
 
-`app\` に実行ファイルを出力します。`-Test` は変換エンジン、WPFの入力・設定・要注意語、更新と削除、TSFのボタンとテスト文書を確認します。`-Zip` は配布ZIPとSHA-256を生成します。登録済みIMEは `./native/build.cmd installed-test` で、Windowsの実際のキー配信経路から日本語入力、1文字削除、英数との切り替えを確認できます。
+`app\` に実行ファイルを出力します。`-Test` は変換エンジン、WPFの入力・設定・要注意語、TSFのボタン、同じ文書での連続更新と削除を確認します。`-Zip` は配布ZIPとSHA-256を生成します。登録済みIMEは `./native/build.cmd installed-test` で、Windowsの実際のキー配信経路から日本語入力、1文字削除、英数との切り替えを確認できます。
 
 本体は [MIT License](LICENSE) です。[同梱モデル・ライブラリのライセンス](THIRD_PARTY.md)もご覧ください。
 
@@ -108,8 +110,12 @@ HamType is a Japanese input method for **Windows 11 x64** with Japanese language
 
 Press **Space** to open the candidate list. With multiple clauses, **← / →** or **Shift + Tab / Tab** moves the list between clauses. Press **↑ / ↓** or click a spelling to update just that part of the sentence. **Shift + Space / Space** also cycles candidates. For example, type `aoisantorenrakushiyou`, press **Space**, then **↓** to change 青井さんと連絡しよう to 葵さんと連絡しよう. **Enter** commits the whole sentence. For a single word, **Space** opens the list and advances one candidate (`aoi`: 青い → 葵). Both pairs of arrow keys cycle spellings.
 
-Press **半角/全角** (US keyboard: Alt + <kbd>&#96;</kbd>) to commit the Japanese text and type directly in English. Press it again to resume Japanese after the English text. Restart apps that were open during an update to load the new input service. **Backspace** removes one displayed character: `tsu` → つ → empty, 東京 → 東, `ts` → `t`.
+Press **半角/全角** (US keyboard: Alt + <kbd>&#96;</kbd>) to commit the Japanese text and type directly in English. Press it again to resume Japanese after the English text. **Backspace** removes one displayed character: `tsu` → つ → empty, 東京 → 東, `ts` → `t`.
 
-For supported 64-bit desktop apps, run **Install.cmd** with administrator approval and select HamType with **Win + Space**. Right-click the hamster for settings or the word list. Run the new version’s `Install.cmd` to update. To remove the IME, switch to another input method, close HamType and run **Uninstall.cmd**. Settings and custom words remain in `%LOCALAPPDATA%\HamType`.
+For supported 64-bit desktop apps, run **Install.cmd** with administrator approval and select HamType with **Win + Space**. Right-click the hamster for settings or the word list.
+
+To update, extract the new ZIP to a separate folder and run **Install.cmd**. Keep your apps open. If upgrading from Preview 8 or earlier, commit any text before updating and select HamType again with **Win + Space** afterward. From Preview 9 onward, the new IME takes over on the next input after you commit or cancel the current composition.
+
+To remove the IME, switch to another input method, close HamType and run **Uninstall.cmd**. Settings and custom words remain in `%LOCALAPPDATA%\HamType`.
 
 This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the [release page](https://github.com/hamster-poodle/HamType/releases). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).

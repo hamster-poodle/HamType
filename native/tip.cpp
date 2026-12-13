@@ -1,6 +1,6 @@
 #include "channel.h"
 #include "tray.h"
-#include "attribute.h"
+#include "input.h"
 #include "candidates.h"
 #include <ime.h>
 
@@ -52,8 +52,7 @@ static bool privateInput(ITfContext* ctx, TfEditCookie ec, ITfRange* range) {
     return block;
 }
 
-class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public ITfCompositionSink,
-                  public ITfCompartmentEventSink, public ITfDisplayAttributeProvider, private Ref {
+class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartmentEventSink, private Ref {
     ComPtr<ITfThreadMgr> manager;
     ComPtr<ITfLangBarItemMgr> bar;
     ComPtr<Tray> tray;
@@ -70,7 +69,7 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
     Channel channel;
     CandidateList candidates;
     std::wstring shown;
-    bool registered = false, foreground = true, busy = false;
+    bool foreground = true, busy = false;
     bool commitPending = false, choosing = false, pending = false;
     static constexpr UINT CommitMessage = WM_APP + 1;
     static constexpr wchar_t Pass = 0xffff, Flush = 0xfffe, Position = 0xfffd;
@@ -393,47 +392,32 @@ public:
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
         if (!out) return E_POINTER;
         *out = nullptr;
-        if (id == IID_IUnknown || id == IID_ITfTextInputProcessor || id == IID_ITfTextInputProcessorEx)
-            *out = static_cast<ITfTextInputProcessorEx*>(this);
-        else if (id == IID_ITfKeyEventSink) *out = static_cast<ITfKeyEventSink*>(this);
+        if (id == IID_IUnknown || id == IID_ITfKeyEventSink) *out = static_cast<ITfKeyEventSink*>(this);
         else if (id == IID_ITfCompositionSink) *out = static_cast<ITfCompositionSink*>(this);
         else if (id == IID_ITfCompartmentEventSink) *out = static_cast<ITfCompartmentEventSink*>(this);
-        else if (id == IID_ITfDisplayAttributeProvider) *out = static_cast<ITfDisplayAttributeProvider*>(this);
         else return E_NOINTERFACE;
         AddRef(); return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE EnumDisplayAttributeInfo(IEnumTfDisplayAttributeInfo** out) override {
-        if (!out) return E_POINTER;
-        *out = new (std::nothrow) AttributeEnum;
-        return *out ? S_OK : E_OUTOFMEMORY;
+    BOOL STDMETHODCALLTYPE Idle() override {
+        return !busy && !context && !composition && !commitPending && !(tray && tray->inMenu());
     }
-    HRESULT STDMETHODCALLTYPE GetDisplayAttributeInfo(REFGUID id, ITfDisplayAttributeInfo** out) override {
-        if (!out) return E_POINTER;
-        *out = nullptr;
-        if (id != targetId) return E_INVALIDARG;
-        *out = new (std::nothrow) TargetAttribute;
-        return *out ? S_OK : E_OUTOFMEMORY;
-    }
-    HRESULT STDMETHODCALLTYPE Activate(ITfThreadMgr* tm, TfClientId id) override { return ActivateEx(tm, id, 0); }
-    HRESULT STDMETHODCALLTYPE ActivateEx(ITfThreadMgr* tm, TfClientId id, DWORD flags) override {
-        if (!tm || manager || (flags & TF_TMAE_SECUREMODE)) return E_FAIL;
-        ComPtr<ITfKeystrokeMgr> keys;
-        CHECK_HR(tm->QueryInterface(IID_PPV_ARGS(&keys)));
+    BOOL STDMETHODCALLTYPE Japanese() override { return japaneseMode; }
+    HRESULT STDMETHODCALLTYPE Attach(ITfThreadMgr* tm, TfClientId id, BOOL initialMode) override {
+        if (!tm || manager) return E_FAIL;
+        japaneseMode = initialMode != FALSE;
         timer = CreateWindowExW(0, L"STATIC", nullptr, 0, 0,0,0,0, HWND_MESSAGE, nullptr, module, nullptr);
         if (!timer) return E_FAIL;
         SetWindowLongPtrW(timer, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));
         SetWindowLongPtrW(timer, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(dispatch));
         client = id;
         manager = tm;
-        HRESULT hr = keys->AdviseKeyEventSink(client, this, TRUE);
-        if (FAILED(hr)) { Deactivate(); return hr; }
-        registered = true;
         ComPtr<ITfCategoryMgr> categories;
         if (SUCCEEDED(CoCreateInstance(CLSID_TF_CategoryMgr, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&categories))))
             categories->RegisterGUID(targetId, &targetAtom);
         // Some text hosts provide keystrokes but no indicator surface.
         if (SUCCEEDED(manager.As(&bar))) {
             tray.Attach(new (std::nothrow) Tray);
+            if (tray) tray->setMode(japaneseMode);
             if (tray && FAILED(bar->AddItem(tray.Get()))) tray.Reset();
         }
         ComPtr<ITfCompartmentMgr> scopes;
@@ -443,10 +427,11 @@ public:
             changes->AdviseSink(IID_ITfCompartmentEventSink, static_cast<ITfCompartmentEventSink*>(this), &changeCookie);
         }
         OnChange(GUID_COMPARTMENT_KEYBOARD_OPENCLOSE);
-        channel.warm();
+        try { channel.warm(); }
+        catch (...) { Detach(); return E_OUTOFMEMORY; }
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE Deactivate() override {
+    void STDMETHODCALLTYPE Detach() override {
         if (changes && changeCookie != TF_INVALID_COOKIE) changes->UnadviseSink(changeCookie);
         changeCookie = TF_INVALID_COOKIE;
         changes.Reset();
@@ -456,14 +441,10 @@ public:
         if (tray) bar->RemoveItem(tray.Get());
         tray.Reset();
         bar.Reset();
-        ComPtr<ITfKeystrokeMgr> keys;
-        if (registered && SUCCEEDED(manager.As(&keys))) keys->UnadviseKeyEventSink(client);
-        registered = false;
         clear();
         if (timer) DestroyWindow(timer);
         timer = nullptr;
         manager.Reset();
-        return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnCompositionTerminated(TfEditCookie cookie, ITfComposition* ended) override {
         if (composition.Get() == ended) { highlight(cookie, false); clear(); }
@@ -471,7 +452,7 @@ public:
     }
     HRESULT STDMETHODCALLTYPE OnChange(REFGUID id) override {
         if (id == GUID_COMPARTMENT_KEYBOARD_OPENCLOSE)
-            setMode(flag(manager.Get(), id, true));
+            setMode(flag(manager.Get(), id, japaneseMode));
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnSetFocus(BOOL on) override {
@@ -508,34 +489,13 @@ public:
     HRESULT STDMETHODCALLTYPE OnPreservedKey(ITfContext*,REFGUID,BOOL* eaten) override { *eaten = FALSE; return S_OK; }
 };
 
-class Factory final : public IClassFactory, private Ref {
-public:
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
-        if (!out) return E_POINTER;
-        *out = nullptr;
-        if (id != IID_IUnknown && id != IID_IClassFactory) return E_NOINTERFACE;
-        *out = static_cast<IClassFactory*>(this); AddRef(); return S_OK;
-    }
-    ULONG STDMETHODCALLTYPE AddRef() override { return retain(); }
-    ULONG STDMETHODCALLTYPE Release() override { return release(); }
-    HRESULT STDMETHODCALLTYPE CreateInstance(IUnknown* outer, REFIID id, void** out) override {
-        if (outer) return CLASS_E_NOAGGREGATION;
-        try {
-            auto tip = new Tip;
-            HRESULT hr = tip->QueryInterface(id, out);
-            tip->Release();
-            return hr;
-        } catch (...) { return E_OUTOFMEMORY; }
-    }
-    HRESULT STDMETHODCALLTYPE LockServer(BOOL lock) override { objects += lock ? 1 : -1; return S_OK; }
-};
-
-STDAPI DllGetClassObject(REFCLSID clsid, REFIID id, void** out) {
-    if (clsid != serviceId) return CLASS_E_CLASSNOTAVAILABLE;
-    auto factory = new (std::nothrow) Factory;
-    if (!factory) return E_OUTOFMEMORY;
-    HRESULT hr = factory->QueryInterface(id,out);
-    factory->Release();
-    return hr;
+extern "C" __declspec(dllexport) HRESULT WINAPI HamTypeCreateInputV1(InputV1** out) {
+    if (!out) return E_POINTER;
+    *out = nullptr;
+    try { *out = new Tip; }
+    catch (...) { return E_OUTOFMEMORY; }
+    return S_OK;
 }
-STDAPI DllCanUnloadNow() { return Ref::objects == 0 ? S_OK : S_FALSE; }
+extern "C" __declspec(dllexport) HRESULT WINAPI HamTypeCanUnload() {
+    return Ref::objects == 0 ? S_OK : S_FALSE;
+}

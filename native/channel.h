@@ -39,13 +39,9 @@ public:
         DWORD session = 0;
         ProcessIdToSessionId(GetCurrentProcessId(), &session);
         engine = directory() + L"HamType.exe";
-        // Separate the installed app from a portable copy and from a broker
-        // left running by the previous install at the very same path.
-        WIN32_FILE_ATTRIBUTE_DATA info{};
-        GetFileAttributesExW(engine.c_str(), GetFileExInfoStandard, &info);
-        const auto& stamp = info.ftLastWriteTime;
-        const auto written = (static_cast<ULONGLONG>(stamp.dwHighDateTime) << 32) | stamp.dwLowDateTime;
-        instance = std::to_wstring(std::hash<std::wstring>{}(engine + std::to_wstring(written)));
+        // The implementation filename identifies the whole release, including
+        // engine-only updates. An existing composition keeps its original pipe.
+        instance = std::to_wstring(std::hash<std::wstring>{}(modulePath()));
         auto endpoint = L"HamType.v3." + std::to_wstring(session) + L"." + instance;
         name = L"\\\\.\\pipe\\" + endpoint;
         owner = L"Local\\" + endpoint;

@@ -12,9 +12,11 @@
 #include <vector>
 
 using Microsoft::WRL::ComPtr;
-inline constexpr GUID serviceId = {0x30eebbf2,0xc632,0x4fd5,{0x95,0xd4,0x6d,0x35,0x95,0x7a,0x0e,0x2d}};
-inline constexpr GUID profileId = {0x21d17ed5,0x715b,0x455e,{0x85,0x67,0xc9,0x76,0xf0,0x55,0x34,0x76}};
-inline constexpr GUID targetId = {0xdd807af2,0x27b3,0x41b1,{0x98,0x6c,0xe5,0x44,0xb5,0x73,0x37,0xab}};
+// One identity for the reloadable host. Earlier monolithic services can stay
+// cached by TSF even after a profile switch, so do not reuse their class.
+inline constexpr GUID serviceId = {0xe17e1b94,0xb8f0,0x46a7,{0xbe,0x60,0x43,0x0b,0x03,0x7f,0x06,0xbb}};
+inline constexpr GUID profileId = {0x37c551a1,0x6098,0x4693,{0x97,0x1a,0x23,0x66,0x30,0xbd,0xd0,0xc6}};
+inline constexpr GUID targetId = {0x150b5d16,0xea5c,0x44c0,{0x88,0x3e,0x45,0xe6,0xa9,0x4c,0x83,0x64}};
 inline constexpr LANGID japanese = 0x0411;
 extern HMODULE module;
 
@@ -33,10 +35,14 @@ protected:
     }
 };
 
-inline std::wstring directory() {
+inline std::wstring modulePath() {
     wchar_t path[32768];
     DWORD n = GetModuleFileNameW(module, path, ARRAYSIZE(path));
-    std::wstring file(path, n);
+    if (!n || n == ARRAYSIZE(path)) throw std::bad_alloc();
+    return std::wstring(path, n);
+}
+inline std::wstring directory() {
+    auto file = modulePath();
     return file.substr(0, file.find_last_of(L'\\') + 1);
 }
 #ifdef HAMTYPE_DIAGNOSTICS

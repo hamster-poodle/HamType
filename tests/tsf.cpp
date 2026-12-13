@@ -228,7 +228,7 @@ static void expect(ITfContext* ctx, TfClientId owner, const std::wstring& target
     throw std::runtime_error("unexpected text");
 }
 
-static void test(const wchar_t* path) {
+static void test(const wchar_t* path, bool update) {
     bool installed = wcscmp(path, L"--installed") == 0;
     if (!installed) checkPopup();
     ComPtr<ITfThreadMgrEx> tm;
@@ -345,6 +345,45 @@ static void test(const wchar_t* path) {
     auto type = [&](std::string_view keys) { for (char c : keys) key(static_cast<WPARAM>(c)); };
     if (installed && GetForegroundWindow() != window) throw std::runtime_error("Test window lost focus");
     key(VK_IME_ON);
+    if (update) {
+        auto publish = [](const char* phase) {
+            std::cout << "update:" << phase << std::endl;
+            std::string name;
+            if (!std::getline(std::cin, name) || name.empty()) throw std::runtime_error("No update");
+            return name;
+        };
+        auto sink = host.keys.Get();
+        type("AOI");
+        key(VK_SPACE);
+        expect(ctx.Get(), owner, L"葵");
+        auto next = publish("composing");
+        key(VK_DOWN);
+        expect(ctx.Get(), owner, L"青井");
+        key(VK_RETURN);
+        if (GetModuleHandleA(next.c_str())) throw std::runtime_error("Replaced an active composition");
+        type("DESU");
+        expect(ctx.Get(), owner, L"青井です");
+        if (!GetModuleHandleA(next.c_str())) throw std::runtime_error("Did not switch on next input");
+        key(VK_IME_OFF);
+        expectCommitted(ctx.Get());
+        auto previous = next;
+        next = publish("english");
+        if (accepts('A', 1) || !GetModuleHandleA(next.c_str())) throw std::runtime_error("Lost English mode");
+        if (GetModuleHandleA(previous.c_str())) throw std::runtime_error("Retired input still mapped");
+        key(VK_IME_ON);
+        checkMenu(bar.Get());
+        auto missing = publish("invalid");
+        type("AOI");
+        key(VK_SPACE);
+        expect(ctx.Get(), owner, L"青井です葵");
+        key(VK_RETURN);
+        if (GetModuleHandleA(missing.c_str()) || !GetModuleHandleA(next.c_str()) || host.keys.Get() != sink)
+            throw std::runtime_error("Lost key subscription on failed update");
+        REQUIRE(tip->Deactivate());
+        REQUIRE(doc->Pop(TF_POPF_ALL));
+        REQUIRE(tm->Deactivate());
+        return;
+    }
     // No wait for the broker, automatic conversion, or initial list before ↓.
     type("AOI");
     key(VK_SPACE);
@@ -582,7 +621,10 @@ int wmain(int argc, wchar_t** argv) {
     }
     HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     if (FAILED(hr)) return 2;
-    try { test(argc > 1 ? argv[1] : L"app\\HamTypeTip.dll"); std::cout << "PASS: native TSF composition and local model" << std::endl; }
+    try {
+        test(argc > 1 ? argv[1] : L"app\\HamTypeHost.dll", argc == 3 && wcscmp(argv[2], L"--update") == 0);
+        std::cout << "PASS: native TSF composition and local model" << std::endl;
+    }
     catch (const std::exception& e) { std::cerr << e.what() << std::endl; return 1; }
     CoUninitialize();
     return 0;
