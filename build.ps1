@@ -91,8 +91,8 @@ try {
         $hash = (Get-FileHash -LiteralPath $file).Hash
         "$hash  $([IO.Path]::GetRelativePath($base,$file))"
     }
-    # The first record is also the host's atomic release pointer. Derive the
-    # generation from the entire payload, including engine-only updates.
+    # The host reads the first record. Portable builds identify the entire
+    # payload; Setup gives each installed copy its own generation.
     $inputHash = (Get-FileHash 'out\HamTypeInput.dll').Hash
     $identity = [Text.Encoding]::UTF8.GetBytes($inputHash + ($manifest -join "`n"))
     $generation = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($identity)).Substring(0,32)

@@ -25,7 +25,7 @@ static class LiveUpdate
         {
             File.Copy(Path.Combine(source, "HamType.files"), manifest);
             string[] lines = File.ReadAllLines(manifest);
-            string initial = lines[0][66..];
+            string packaged = lines[0][66..];
             foreach (string line in lines)
             {
                 string file = line[66..];
@@ -34,6 +34,7 @@ static class LiveUpdate
                 if (!CreateHardLink(link, Path.Combine(source, file), IntPtr.Zero))
                     throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
             }
+            string initial = Setup.PrepareInput(target);
             child.Start();
             try
             {
@@ -47,18 +48,19 @@ static class LiveUpdate
                     } while (!response.StartsWith("update:"));
                     if (response != $"update:{phase}") throw new Exception(response);
 
-                    string next = $"HamTypeInput.{Guid.NewGuid().ToString("N").ToUpperInvariant()}.dll";
-                    string record = lines[0][..66] + next;
+                    string next;
                     if (phase == "invalid")
                     {
                         // An unavailable implementation must not take down the active input service.
-                        File.WriteAllText(manifest, record + "\n");
+                        next = packaged;
+                        File.WriteAllText(manifest, lines[0] + "\n");
                     }
                     else
                     {
-                        File.Copy(Path.Combine(source, initial), Path.Combine(stage, next));
-                        lines[0] = record;
+                        // Use exactly the same distribution twice, like a clean reinstall.
+                        File.Copy(Path.Combine(source, packaged), Path.Combine(stage, packaged));
                         File.WriteAllLines(Path.Combine(stage, "HamType.files"), lines);
+                        next = Setup.PrepareInput(stage);
                         void Install() => Setup.Update(target, stage,
                             (_, _) => throw new Exception("Re-registered running host"), _ => { });
                         if (phase == "composing")

@@ -39,8 +39,8 @@ public:
         DWORD session = 0;
         ProcessIdToSessionId(GetCurrentProcessId(), &session);
         engine = directory() + L"HamType.exe";
-        // The implementation filename identifies the whole release, including
-        // engine-only updates. An existing composition keeps its original pipe.
+        // Each installation gets a unique module name, even on a rollback.
+        // An existing composition keeps its original pipe.
         instance = std::to_wstring(std::hash<std::wstring>{}(modulePath()));
         auto endpoint = L"HamType.v3." + std::to_wstring(session) + L"." + instance;
         name = L"\\\\.\\pipe\\" + endpoint;

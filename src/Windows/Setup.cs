@@ -251,6 +251,23 @@ internal static class Setup
         finally { NativeLibrary.Free(module); }
     }
 
+    // Reinstalling the same ZIP must not reconnect to a still-running broker
+    // whose EXE Windows has already moved aside. Give each deployment a unique
+    // input filename and pipe identity. The verified DLL bytes stay identical.
+    internal static string PrepareInput(string staging)
+    {
+        string path = Path.Combine(staging, Manifest);
+        string[] lines = File.ReadAllLines(path);
+        if (lines.Length == 0 || !System.Text.RegularExpressions.Regex.IsMatch(lines[0],
+                @"\A[0-9A-F]{64}  HamTypeInput\.[0-9A-F]{32}\.dll\z"))
+            throw new InvalidDataException(Manifest);
+        string name = $"HamTypeInput.{Guid.NewGuid().ToString("N").ToUpperInvariant()}.dll";
+        File.Move(Path.Combine(staging, lines[0][66..]), Path.Combine(staging, name));
+        lines[0] = lines[0][..66] + name;
+        File.WriteAllLines(path, lines); // UTF-8 without BOM for the native host
+        return name;
+    }
+
     static void Install()
     {
         bool update = InstalledHost() != null;
@@ -269,16 +286,12 @@ internal static class Setup
                 File.Copy(Path.Combine(source, name), dest);
                 if (Hash(dest) != hash) throw new InvalidDataException(name);
             }
-            // The native loader consumes the first record as ASCII, without a BOM.
-            var input = System.Text.RegularExpressions.Regex.Match(
-                System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(staging, Manifest))),
-                @"\A[0-9A-F]{64}  (HamTypeInput\.[0-9A-F]{32}\.dll)\r?\n");
-            if (!input.Success) throw new InvalidDataException(Manifest);
+            string input = PrepareInput(staging);
             foreach (string relative in new[] { "HamType.exe", "HamType.dll", "HamType.Engine.dll", "HamType.ico",
                          Host, @"models\mmbert.onnx", @"models\mmbert.bpe" })
                 if (!File.Exists(Path.Combine(staging, relative))) throw new FileNotFoundException(relative);
             CheckExports(Path.Combine(staging, Host), "DllGetClassObject", "DllRegisterServer", "DllUnregisterServer");
-            CheckExports(Path.Combine(staging, input.Groups[1].Value), "HamTypeCreateInputV1", "HamTypeCanUnload");
+            CheckExports(Path.Combine(staging, input), "HamTypeCreateInputV1", "HamTypeCanUnload");
             if (update) { Update(Target, staging, Register); return; }
             Directory.Move(staging, Target);
             try { Register(Host, true); }
