@@ -32,8 +32,13 @@ public:
         DWORD session = 0;
         ProcessIdToSessionId(GetCurrentProcessId(), &session);
         engine = directory() + L"HamType.exe";
-        // A preview running beside an installed IME must not claim its broker.
-        instance = std::to_wstring(std::hash<std::wstring>{}(engine));
+        // Separate the installed app from a portable copy and from a broker
+        // left running by the previous install at the very same path.
+        WIN32_FILE_ATTRIBUTE_DATA info{};
+        GetFileAttributesExW(engine.c_str(), GetFileExInfoStandard, &info);
+        const auto& stamp = info.ftLastWriteTime;
+        const auto written = (static_cast<ULONGLONG>(stamp.dwHighDateTime) << 32) | stamp.dwLowDateTime;
+        instance = std::to_wstring(std::hash<std::wstring>{}(engine + std::to_wstring(written)));
         auto endpoint = L"HamType.v1." + std::to_wstring(session) + L"." + instance;
         name = L"\\\\.\\pipe\\" + endpoint;
         owner = L"Local\\" + endpoint;
@@ -96,7 +101,8 @@ public:
         BOOL ok = TransactNamedPipe(pipe, startup.data(), static_cast<DWORD>(startup.size() * sizeof(wchar_t)),
                                     response, sizeof response, &bytes, &op);
         if (!ok && GetLastError() == ERROR_IO_PENDING) {
-            DWORD limit = key == L'\r' || key == L' ' || key == L'\t' || key == 4 ? 170 : 65;
+            // The first transaction can include Space buffered before the broker was ready.
+            DWORD limit = startup.find_first_of(L"\r \t\x04") != std::wstring::npos ? 170 : 65;
             if (WaitForSingleObject(op.hEvent, limit) != WAIT_OBJECT_0) CancelIoEx(pipe, &op);
             ok = GetOverlappedResult(pipe, &op, &bytes, TRUE);
         }

@@ -26,7 +26,8 @@ try {
     if ($LASTEXITCODE) { throw 'Native build failed' }
 
     # Use the actual publish list, not the contents of the user's working directory.
-    $records = Get-ChildItem 'src\Windows\obj\Release\net10.0-windows\win-x64\PublishOutputs.*.txt'
+    $framework = ([xml](Get-Content 'Directory.Build.props' -Raw)).Project.PropertyGroup.TargetFramework
+    $records = Get-ChildItem "src\Windows\obj\Release\$framework\win-x64\PublishOutputs.*.txt"
     $outputs = @($records | Get-Content | Where-Object {
         $_.StartsWith("$base\", [StringComparison]::OrdinalIgnoreCase) -and $_ -notlike '*.lib'
     } | Sort-Object -Unique)

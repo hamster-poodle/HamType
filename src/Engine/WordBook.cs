@@ -133,7 +133,16 @@ public sealed class WordBook
                 }
                 end = j + 1;
             }
-            parts.Add(best ?? new(words[i].Reading, [words[i].Value], 0));
+            if (best == null)
+            {
+                var word = words[i];
+                bool japanese = word.Reading.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー');
+                best = new(word.Reading, [word.Value], 0)
+                {
+                    Kind = !japanese ? PartKind.Fixed : word.StartsPhrase ? PartKind.Phrase : PartKind.Continuation
+                };
+            }
+            parts.Add(best);
             i = end;
         }
         return parts.ToArray();

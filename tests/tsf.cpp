@@ -61,6 +61,9 @@ class TestEdit final : public ITfEditSession {
 public:
     explicit TestEdit(ITfContext* target, std::wstring_view input = {}) : ctx(target), insert(input) {}
     std::wstring result;
+    ITfCompartment* closeDuringRead = nullptr;
+    TfClientId owner = TF_CLIENTID_NULL;
+    bool beforeInsertedText = false;
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
         if (id != IID_IUnknown && id != IID_ITfEditSession) return E_NOINTERFACE;
         *out = static_cast<ITfEditSession*>(this);
@@ -69,12 +72,18 @@ public:
     ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
     ULONG STDMETHODCALLTYPE Release() override { return --refs; }
     HRESULT STDMETHODCALLTYPE DoEditSession(TfEditCookie ec) override {
+        if (closeDuringRead) {
+            VARIANT mode{};
+            mode.vt = VT_I4;
+            mode.lVal = 0;
+            return closeDuringRead->SetValue(owner, &mode);
+        }
         if (!insert.empty()) {
             ComPtr<ITfInsertAtSelection> writer;
             ComPtr<ITfRange> range;
             CHECK_HR(ctx->QueryInterface(IID_PPV_ARGS(&writer)));
             CHECK_HR(writer->InsertTextAtSelection(ec, 0, insert.data(), static_cast<LONG>(insert.size()), &range));
-            CHECK_HR(range->Collapse(ec, TF_ANCHOR_END));
+            CHECK_HR(range->Collapse(ec, beforeInsertedText ? TF_ANCHOR_START : TF_ANCHOR_END));
             TF_SELECTION caret{range.Get(), {TF_AE_NONE, FALSE}};
             return ctx->SetSelection(ec, 1, &caret);
         }
@@ -246,6 +255,15 @@ static void test(const wchar_t* path) {
     key(VK_BACK);
     expect(ctx.Get(), owner, L"");
     std::cout << "PASS: Backspace removes displayed kana and kanji" << std::endl;
+    type("AOI");
+    expect(ctx.Get(), owner, L"青い");
+    key(VK_SPACE);
+    expect(ctx.Get(), owner, L"葵");
+    type("DESU");
+    expect(ctx.Get(), owner, L"葵です");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
+    std::cout << "PASS: Windows dictionary alternatives for unregistered readings" << std::endl;
     type("HASHI");
     expect(ctx.Get(), owner, L"橋");
     type("WOTSUKATTESOBAWOTABETA");
@@ -325,6 +343,33 @@ static void test(const wchar_t* path) {
     key(VK_ESCAPE);
     expect(ctx.Get(), owner, mixed + L"んつ");
     std::cout << "PASS: Japanese commit, English passthrough, resume and external IME switch" << std::endl;
+
+    // Reproduce a desktop layout switch in the middle of a document. No
+    // repositioning is allowed between the English edit and the next Japanese key.
+    const auto start = text(ctx.Get(), owner);
+    TestEdit suffix(ctx.Get(), L"後");
+    suffix.beforeInsertedText = true;
+    REQUIRE(ctx->RequestEditSession(owner, &suffix, TF_ES_READWRITE | TF_ES_SYNC, &written));
+    REQUIRE(written);
+    type("AOI");
+    key(VK_SPACE);
+    expect(ctx.Get(), owner, start + L"葵後");
+    TestEdit close(ctx.Get());
+    close.closeDuringRead = state.Get();
+    close.owner = owner;
+    REQUIRE(ctx->RequestEditSession(owner, &close, TF_ES_READ | TF_ES_SYNC, &written));
+    REQUIRE(written);
+    expect(ctx.Get(), owner, start + L"葵後");
+    english();
+    TestEdit word(ctx.Get(), L"hello world");
+    REQUIRE(ctx->RequestEditSession(owner, &word, TF_ES_READWRITE | TF_ES_SYNC, &written));
+    REQUIRE(written);
+    REQUIRE(state->SetValue(owner, &mode));
+    type("DESU");
+    key(VK_RETURN);
+    expect(ctx.Get(), owner, start + L"葵hello worldです後");
+    expectCommitted(ctx.Get());
+    std::cout << "PASS: external switch while locked, mixed input before existing suffix" << std::endl;
     if (tip) {
         REQUIRE(tip->Deactivate());
         ComPtr<ITfLangBarItem> item;

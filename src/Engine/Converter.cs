@@ -1,12 +1,17 @@
 using System.Collections.Concurrent;
 using System.Text;
+using Windows.Data.Text;
 
 namespace HamType;
 
+internal enum PartKind { Fixed, Phrase, Continuation, Manual }
+
 public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateStart = 0)
 {
+    internal PartKind Kind { get; init; }
+    internal bool Selectable => Forms.Length > 1 || Kind == PartKind.Phrase;
     public string Value => Forms[Pick];
-    public bool Rankable => Forms.Length - CandidateStart > 1;
+    public bool Rankable => Kind != PartKind.Manual && Forms.Length - CandidateStart > 1;
 }
 
 public sealed record Frame(string Kana, Part[] Parts, bool Ranked = false)
@@ -20,6 +25,7 @@ public sealed class Converter : IDisposable
 {
     readonly BlockingCollection<Work> queue = new();
     readonly BlockingCollection<(Work Work, Frame Preview)> scoring = new();
+    readonly Task<TextConversionGenerator?> dictionary = Task.Run(PrepareDictionary);
     readonly WordBook book;
     ConversionSettings settings = new();
     DateTime settingsAt;
@@ -49,23 +55,77 @@ public sealed class Converter : IDisposable
         return HasModel && HasJapanese;
     }
 
-    internal sealed class Work(string kana)
+    // Keep WinRT initialization and enumeration off the UI thread and the IFELanguage STA.
+    static async Task<TextConversionGenerator?> PrepareDictionary()
+    {
+        try
+        {
+            var generator = new TextConversionGenerator("ja-JP");
+            if (generator.LanguageAvailableButNotInstalled) return null;
+            await generator.GetCandidatesAsync("かな", 1);
+            return generator;
+        }
+        catch (Exception) { return null; }
+    }
+
+    internal Task<string[]> Candidates(string kana, string display) => Task.Run(async () =>
+    {
+        string katakana = Romaji.Katakana(kana);
+        List<string> forms = [display];
+        try
+        {
+            if (await dictionary is { } generator)
+                foreach (string value in await generator.GetCandidatesAsync(kana, 32))
+                    if (value.Length > 0 && value != kana && value != katakana) forms.Add(value);
+        }
+        catch (Exception) { /* A missing dictionary must not prevent kana choices. */ }
+        forms.Add(kana);
+        forms.Add(katakana);
+        return forms.Distinct(StringComparer.Ordinal).ToArray();
+    });
+
+    internal sealed class Work(string kana, Part[]? previous)
     {
         public readonly string Kana = kana;
+        public readonly Part[]? Previous = previous;
         public volatile bool Cancelled;
         public volatile Frame? Preview;
         public readonly TaskCompletionSource<Frame> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    internal Work Schedule(string kana)
+    internal Work Schedule(string kana, Frame? previous = null)
     {
-        Work work = new(kana);
+        Work work = new(kana, previous?.Parts.Any(p => p.Kind == PartKind.Manual) == true ? previous.Parts : null);
         if (kana.Length == 0) work.Result.SetResult(new("", []));
         else queue.Add(work);
         return work;
     }
 
     public Task<Frame> ConvertAsync(string kana) => Schedule(kana).Result.Task;
+
+    Frame Convert(Japanese? japanese, Work work)
+    {
+        Part[] Automatic(string kana) => book.Match(japanese?.Convert(kana) ?? [new(kana, kana)]);
+        if (work.Previous == null) return new(work.Kana, Automatic(work.Kana));
+
+        // A manual choice fixes the reading span, even if appending text would
+        // cause Windows to split or merge its words differently.
+        List<Part> parts = [];
+        int start = 0, offset = 0;
+        foreach (var part in work.Previous)
+        {
+            if (!work.Kana.AsSpan(offset).StartsWith(part.Kana, StringComparison.Ordinal)) break;
+            if (part.Kind == PartKind.Manual)
+            {
+                if (start < offset) parts.AddRange(Automatic(work.Kana[start..offset]));
+                parts.Add(part);
+                start = offset + part.Kana.Length;
+            }
+            offset += part.Kana.Length;
+        }
+        if (start < work.Kana.Length) parts.AddRange(Automatic(work.Kana[start..]));
+        return new(work.Kana, parts.ToArray());
+    }
 
     // The settings UI and IME run independently. Check only for ambiguous words,
     // on the conversion thread, so a change works without restarting the IME.
@@ -103,8 +163,7 @@ public sealed class Converter : IDisposable
                 try
                 {
                     book.Refresh();
-                    var words = japanese?.Convert(work.Kana) ?? [new(work.Kana, work.Kana)];
-                    var frame = new Frame(work.Kana, book.Match(words));
+                    var frame = Convert(japanese, work);
                     if (!work.Cancelled && frame.Parts.Any(p => p.Rankable) && UseContext())
                     {
                         work.Preview = frame;

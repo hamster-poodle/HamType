@@ -66,6 +66,8 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
     Channel channel;
     std::wstring shown;
     bool registered = false, foreground = true, busy = false;
+    bool commitPending = false;
+    static constexpr UINT CommitMessage = WM_APP + 1;
     static constexpr wchar_t Pass = 0xffff, Flush = 0xfffe;
 
     class Edit final : public ITfEditSession, private Ref {
@@ -90,10 +92,13 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
 
     static LRESULT CALLBACK dispatch(HWND window, UINT msg, WPARAM wp, LPARAM lp) {
         auto self = reinterpret_cast<Tip*>(GetWindowLongPtrW(window, GWLP_USERDATA));
-        if (msg == WM_TIMER && self && self->context && !self->busy) {
+        if ((msg == WM_TIMER || msg == CommitMessage) && self && self->context && !self->busy) {
             ComPtr<Tip> keep(self);
-            if (!self->foreground || !self->focused()) self->finish();
-            else self->edit(self->context.Get(), 0);
+            if (self->commitPending) self->finish(L'\r');
+            else if (msg == WM_TIMER) {
+                if (!self->foreground || !self->focused()) self->finish();
+                else self->edit(self->context.Get(), 0);
+            }
             return 0;
         }
         return DefWindowProcW(window,msg,wp,lp);
@@ -108,6 +113,7 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
 
     void clear() {
         if (timer) KillTimer(timer, 1);
+        commitPending = false;
         channel.close();
         context.Reset();
         composition.Reset();
@@ -115,9 +121,20 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
     }
 
     void finish(wchar_t key = Flush) {
-        if (context && !busy) {
-            if (edit(context.Get(), key) != S_OK) clear();
+        if (!context) return;
+        if (commitPending) key = L'\r';
+        HRESULT hr = busy ? TF_E_LOCKED : edit(context.Get(), key);
+        // An external IME-off notification may arrive inside a read-only edit.
+        // Releasing our pointer then would leave the host's composition alive.
+        // Finish once the lock is released, before polling or starting new text.
+        if (key == L'\r' && (hr == TF_E_LOCKED || hr == TF_E_SYNCHRONOUS)) {
+            if (!commitPending) {
+                commitPending = true;
+                PostMessageW(timer, CommitMessage, 0, 0);
+            }
+            return;
         }
+        if (!busy && hr != S_OK) clear();
     }
 
     HRESULT edit(ITfContext* target, wchar_t key) {
@@ -253,10 +270,10 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
     }
 
     void setMode(bool enable) {
-        if (japaneseMode == enable) return;
+        if (japaneseMode == enable && !commitPending) return;
         // Commit like Enter (including a final n) before the host receives its first
         // English keystroke. No shortcut, space or punctuation is composed in that mode.
-        if (!enable) finish(L'\r');
+        if (!enable || commitPending) finish(L'\r');
         japaneseMode = enable;
         if (tray) tray->setMode(enable);
     }
@@ -346,13 +363,17 @@ public:
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnTestKeyDown(ITfContext* ctx, WPARAM vk, LPARAM lp, BOOL* eaten) override {
-        *eaten = !busy && canEdit(ctx) && (modeKey(vk, lp) != ModeKey::None ||
+        *eaten = !busy && canEdit(ctx) && (commitPending || modeKey(vk, lp) != ModeKey::None ||
             (japaneseMode && mapKey(vk, lp) != Pass));
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnKeyDown(ITfContext* ctx, WPARAM vk, LPARAM lp, BOOL* eaten) override {
         *eaten = FALSE;
         if (busy || !canEdit(ctx)) return S_OK;
+        if (commitPending) {
+            finish(L'\r');
+            if (commitPending) return S_OK;
+        }
         if (context && context.Get() != ctx) finish();
         auto mode = modeKey(vk, lp);
         if (mode != ModeKey::None) {

@@ -77,6 +77,29 @@ try
     var rapid = await Type("kyouhaiitennkidesu.youchuuigowotourokusuru.");
     Check(rapid.Commit == "今日はいい天気です。要注意語を登録する。", rapid.Commit);
     Check(!session.Active, "stale composition");
+    Check((await Type("aoi")).Live == "青い", "Space must not be needed for the initial conversion");
+    var alternative = await Type(" ");
+    Console.WriteLine("あおい → " + string.Join(" / ", alternative.Options));
+    Check(alternative.Live == "葵" && alternative.Options[alternative.Selected] == "葵" &&
+        alternative.Options.Contains("青い") && alternative.Options.Contains("あおい") &&
+        alternative.Options.Contains("アオイ") && alternative.Options.Length == alternative.Options.Distinct().Count(),
+        "Missing or duplicate dictionary choices for あおい");
+    Check((await Type("\u0004")).Live == "青い", "Reverse candidate");
+    for (int i = 0; i < alternative.Options.Length; i++)
+        Check((await Type(" ")).Live == alternative.Options[(i + 1) % alternative.Options.Length], "Candidate cycle");
+    Check((await Type(" desu")).Live == "葵です", "Manual phrase lost on continued input");
+    Check((await Type("\r")).Commit == "葵です", "Manual phrase not committed");
+    Check((await Type("aoi \b")).Live == "" && !session.Active, "Delete selected single kanji");
+    Check((await Type("aoi \u0003\r")).Commit == "aoi", "Original keys after switching candidates");
+    var hana = await Type("aoihana\t");
+    Check(hana.Live == "青い花" && hana.Options.Contains("鼻"), "Select next clause without changing text");
+    Check((await Type("\t ")).Live == "葵花", "Switch first clause without changing the next");
+    session.Reset();
+    var paper = await Type("kami ");
+    Check(paper.Options.Contains("神") && paper.Options.Contains("紙") && paper.Options.Contains("髪"),
+        "Other unregistered readings must have dictionary choices");
+    session.Reset();
+    Console.WriteLine("PASS: Windows dictionary alternatives, phrase boundaries, reverse cycle and manual spelling");
     Check((await Type("sh\b")).Live == "s", "pending consonant");
     session.Reset();
     foreach (var (raw, before, after) in new[] {

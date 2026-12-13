@@ -166,6 +166,20 @@ static class TestWindow
                     await Expect("橋Hello World! 2.0つx");
                     editor.Clear();
                     Console.WriteLine("PASS: WPF Backspace, commit on switch, direct English and resume");
+                    Type("aoi");
+                    await Expect("青い");
+                    KeyDown(Key.Space);
+                    await Expect("葵");
+                    if (!choices.Children.OfType<Button>().Any(b => (string)b.ToolTip == "葵"))
+                        throw new Exception("Selected dictionary candidate missing");
+                    Switch(0x1a);
+                    Type("hello", direct: true);
+                    Switch(0x16);
+                    Type("desu");
+                    KeyDown(Key.Return);
+                    await Expect("葵helloです");
+                    if (editor.CaretIndex != editor.Text.Length) throw new Exception("Caret not at end of mixed input");
+                    editor.Clear();
                     Type("hashi");
                     await Expect("橋");
                     if (choices.Children.Count != 3) throw new Exception("Missing choices");
