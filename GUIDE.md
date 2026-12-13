@@ -1,0 +1,98 @@
+# HamType 使い方ガイド
+
+[ダウンロード](README.md) · [ほかのアプリで使う](#ほかのアプリで使う) · [要注意語](#要注意語) · [更新と削除](#更新と削除) · [English](#english-quick-start)
+
+## まず一文、試してみる
+
+**Windows 11 x64** と **Windowsの日本語言語機能** が必要です。変換モデルと.NET 10は同梱しています。アカウント、APIキー、変換のためのネット接続は不要です。
+
+1. [Windows版](README.md)のZIPを右クリックして **すべて展開**。中の `HamType` フォルダで、ハムスターのアイコンの **`HamType.exe`** を開きます。ここまではインストール不要です。
+2. 左下に「mmBERT-small · ローカル」と出たら、入力欄に **`hashi`** と打ちます。いったん「橋」と出ます。
+3. **SpaceもEnterも押さずに** `wotsukattesobawotabeta` と続けます。「**箸**を使ってそばを食べた」に変わったら、`.` で句点を付けて確定します。
+
+実際にキーを打って試してください。貼り付けた文章は変換しません。入力画面を閉じると文章は消えるので、残したいときは右下の「コピー」を使います。
+
+同じ文に「はし」が2回あっても、それぞれ表記を選びます。初期設定での例です。
+
+> `kawanouenohashiwowatari,misedehashiwotsukattesobawotabeta.`<br>
+> 川の上の**橋**を渡り、店で**箸**を使ってそばを食べた。
+
+## ほかのアプリで使う
+
+1. 展開した `HamType` フォルダの **`Install.cmd`** を実行し、Windowsの管理者確認を進めます。
+2. 文章を入力するアプリを開き、**Win + Space → HamType** を選びます。英数入力のままなら **半角/全角** を押します。
+3. 元の入力方式に戻すときも **Win + Space** で選べます。
+
+対象はWindowsのテキストサービス（TSF）に対応した64ビットのデスクトップアプリです。対応していない入力欄にはHamTypeの入力画面からコピーできます。
+
+タスクバーの **ハムスターを右クリック** すると「設定」「要注意語」「入力画面を開く」が出ます。左クリックで入力画面が開きます。隣の **H** はWindowsの入力切り替えです。スタートメニューで `HamType` を検索しても開けます。
+
+## 入力中のキー
+
+| したいこと | キー |
+| --- | --- |
+| 「。」「！」「？」を付けて確定 | `.` `!` `?` |
+| 句点を付けずに確定 | Enter |
+| 「、」を入れて続きも文脈に含める | `,` |
+| 要注意語の別の候補を選ぶ／前に戻す | Space / Shift + Space |
+| 文中の次の要注意語へ移る | Tab |
+| ひらがな／カタカナ／元の英字にする | F6 / F7 / F10 |
+| 1打戻す／未確定の文を取り消す | Backspace / Esc |
+
+`github`、`GitHub`、`github.com` はそのまま、`GitHubni` は「GitHubに」、`gittohabu` は「GitHub」になります。`https://` から始まるURLでも `.` はピリオドのままです。
+
+## 要注意語
+
+入力画面の右上かタスクバーから **要注意語 → ＋ 追加** を開き、「読み」と「表記」を入力して **保存** します。次の入力から反映されます。
+
+| 読み | 表記 | 動作 |
+| --- | --- | --- |
+| `はむたいぷ` | `HamType` | 表記を1つに固定 |
+| `はし` | `橋、箸、端` | 文脈に合うものを選択（登録済み） |
+| `github` | `github、GitHub` | 入力した大文字・小文字を保ち、Spaceで切り替え（登録済み） |
+
+**設定 → 要注意語の表記を文脈で選ぶ** は最初からオンです。オフでも通常のライブ変換と手動の候補切り替えは使えます。
+
+## 変換の仕組みと保存場所
+
+Windowsの日本語変換機能（`IFELanguage`）で文を区切り、最初の漢字を求めます。「要注意語」に複数の表記を登録した日本語の読みが単語の区切りに合うと、PC内の **mmBERT-small** が候補を比べます。短い文や候補の点差が小さいときは最初の表記を残すため、意図と違うこともあります。長い文は読み約72文字で区切ります。確定済みの文は書き換えません。
+
+HamTypeは変換のために入力文を外部へ送信せず、入力履歴をファイルに保存しません。IMEでは `HamTypeTip.dll` が同じユーザーの `HamType.exe --engine` とPC内の名前付きパイプで通信します。辞書は `%LOCALAPPDATA%\HamType\words.json`、設定は同じフォルダの `settings.json` に保存します。入力画面とIMEは同じ辞書と設定を使います。
+
+## 更新と削除
+
+- **更新**：入力中の文を確定し、HamTypeのウィンドウを閉じます。新版のZIPを別のフォルダに展開し、`Install.cmd` を実行します。辞書と設定は引き継がれます。変更が反映されないアプリは開き直してください。
+- **削除**：Win + Spaceで別の入力方式に切り替え、HamTypeを閉じ、展開したフォルダの `Uninstall.cmd` を実行します。展開先を消した場合は[配布ZIP](README.md)を再度展開してください。使用中のファイルは再起動後に削除されることがあります。
+- **入力画面だけ試した場合**：ウィンドウを閉じて展開したフォルダを削除します。
+- **辞書と設定**：削除後も残ります。不要なら `%LOCALAPPDATA%\HamType` の中の `words.json` と `settings.json` を削除してください。
+
+## うまく動かないとき
+
+- **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
+- **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
+- **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.4-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+
+[不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
+
+## ソースからビルド
+
+Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。初回は[リリース](https://github.com/hamster-poodle/HamType/releases)のWindows版ZIPを指定します。`prepare.ps1` がモデル、トークナイザー、モデルのライセンスだけを取り出し、SHA-256を検証します。
+
+```powershell
+./build.ps1 -Assets ./HamType-0.1.0-preview.4-Windows-x64.zip -Test -Zip
+# 2回目以降
+./build.ps1 -Test
+```
+
+`app\` に実行ファイルを出力します。`-Test` は変換エンジン、WPFの入力・設定・要注意語、更新と削除、TSFのボタンとテスト文書を確認します。`-Zip` は配布ZIPとSHA-256を生成します。登録済みIMEは `./native/build.cmd installed-test` で、Windowsの実際のキー配信経路から日本語と `github.com` の入力を確認できます。
+
+本体は [MIT License](LICENSE) です。[同梱モデル・ライブラリのライセンス](THIRD_PARTY.md)もご覧ください。
+
+## English quick start
+
+HamType is a Japanese input method for **Windows 11 x64** with Japanese language features. [Download the Windows ZIP](README.md), extract everything, then open **HamType.exe** in the `HamType` folder. The editor works without installation. Type `hashi` (橋), then continue with `wotsukattesobawotabeta` **without pressing Space or Enter**. The first character changes to 箸 in 箸を使ってそばを食べた. Press `.` to commit. Copy your text before closing the editor.
+
+For supported 64-bit desktop apps, run **Install.cmd** with administrator approval and select HamType with **Win + Space**. Right-click the hamster for settings or the word list. Run the new version’s `Install.cmd` to update. To remove the IME, switch to another input method, close HamType and run **Uninstall.cmd**. Settings and custom words remain in `%LOCALAPPDATA%\HamType`.
+
+This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the [release page](https://github.com/hamster-poodle/HamType/releases). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).

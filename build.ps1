@@ -8,12 +8,18 @@ param(
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-    & ./prepare.ps1 -Assets $Assets
+    $modelFiles = & ./prepare.ps1 -Assets $Assets
     $base = [IO.Path]::GetFullPath($Output, $PSScriptRoot)
     if (Get-Process -Name HamType -ErrorAction SilentlyContinue | Where-Object Path -EQ "$base\HamType.exe") {
         throw 'The build folder is in use by HamType.'
     }
-    dotnet publish src/Windows/HamType.csproj -c Release -r win-x64 --self-contained true -o $base
+    $launcher = "$PSScriptRoot\out\package\HamType.exe"
+    $publishArgs = @()
+    if ($Zip) {
+        New-Item -Type Directory -Path (Split-Path $launcher) -Force | Out-Null
+        $publishArgs += "-p:PortableLauncherPath=$launcher"
+    }
+    dotnet publish src/Windows/HamType.csproj -c Release -r win-x64 --self-contained true -o $base @publishArgs
     if ($LASTEXITCODE) { throw 'Publish failed' }
     $env:HAMTYPE_APP = $base
     if ($Test) { & ./native/build.cmd test } else { & ./native/build.cmd }
@@ -26,21 +32,59 @@ try {
     } | Sort-Object -Unique)
     if ($outputs -notcontains "$base\HamType.exe") { throw 'No matching publish manifest.' }
     $outputs += "$base\HamTypeTip.dll"
-    foreach ($group in 'models','licenses') {
-        New-Item -ItemType Directory -Path "$base\$group" -Force | Out-Null
-        foreach ($file in Get-ChildItem "deps\$group" -File) {
-            $to = "$base\$group\$($file.Name)"
-            if (!(Test-Path $to)) {
-                New-Item -ItemType HardLink -Path $to -Target $file.FullName | Out-Null
-            } elseif ((Get-FileHash $to).Hash -ne (Get-FileHash $file.FullName).Hash) {
-                throw "Different dependency already exists: $to"
-            }
-            $outputs += $to
+    foreach ($relative in $modelFiles) {
+        $from = "$PSScriptRoot\deps\$relative"
+        $to = Join-Path $base $relative
+        New-Item -ItemType Directory -Path (Split-Path $to) -Force | Out-Null
+        if (!(Test-Path -LiteralPath $to)) {
+            if ([IO.Path]::GetPathRoot($to) -eq [IO.Path]::GetPathRoot($from)) {
+                New-Item -ItemType HardLink -Path $to -Target $from | Out-Null
+            } else { Copy-Item -LiteralPath $from -Destination $to }
+        } elseif ((Get-FileHash -LiteralPath $to).Hash -ne (Get-FileHash -LiteralPath $from).Hash) {
+            throw "Different dependency already exists: $to"
         }
+        $outputs += $to
     }
-    foreach ($file in 'README.md','THIRD_PARTY.md','install\Install.cmd','install\Uninstall.cmd') {
-        Copy-Item $file $base -Force
-        $outputs += Join-Path $base (Split-Path -Leaf $file)
+
+    # Use the notices from the exact packages that supplied the published binaries.
+    $libraries = (Get-Content -LiteralPath "$base\HamType.deps.json" -Raw | ConvertFrom-Json -AsHashtable).libraries.Keys
+    $roots = (Get-Content 'src\Windows\obj\project.assets.json' -Raw | ConvertFrom-Json -AsHashtable).packageFolders.Keys
+    function Package([string]$id) {
+        $key = @($libraries -like "$id/*")
+        if ($key.Count -ne 1) { throw "Expected one published $id package" }
+        $relative = ($key[0] -replace '^runtimepack\.','').ToLowerInvariant()
+        foreach ($root in $roots) {
+            $path = Join-Path $root $relative
+            if (Test-Path -LiteralPath $path) { return $path }
+        }
+        throw "Missing restored package: $relative"
+    }
+    $net = Package 'runtimepack.Microsoft.NETCore.App.Runtime.win-x64'
+    $desktop = Package 'runtimepack.Microsoft.WindowsDesktop.App.Runtime.win-x64'
+    $ort = Package 'Microsoft.ML.OnnxRuntime'
+    $tensors = Package 'System.Numerics.Tensors'
+    $notices = [ordered]@{
+        'netcore-LICENSE.txt' = "$net\LICENSE.TXT"
+        'netcore-THIRD-PARTY-NOTICES.txt' = "$net\THIRD-PARTY-NOTICES.TXT"
+        'windowsdesktop-LICENSE.txt' = "$desktop\LICENSE"
+        'onnxruntime-LICENSE' = "$ort\LICENSE"
+        'onnxruntime-ThirdPartyNotices.txt' = "$ort\ThirdPartyNotices.txt"
+        'tensors-LICENSE.txt' = "$tensors\LICENSE.TXT"
+        'tensors-THIRD-PARTY-NOTICES.txt' = "$tensors\THIRD-PARTY-NOTICES.TXT"
+    }
+    foreach ($notice in $notices.Keys) {
+        $to = "$base\licenses\$notice"
+        # Replace the directory entry, never write through a hard link from a previous build.
+        Copy-Item -LiteralPath $notices[$notice] -Destination "$to.tmp" -Force
+        [IO.File]::Move("$to.tmp", $to, $true)
+        $outputs += $to
+    }
+    New-Item -ItemType Directory -Path "$base\docs\readme" -Force | Out-Null
+    foreach ($file in 'README.md','GUIDE.md','LICENSE','THIRD_PARTY.md',
+            'docs\readme\hamtype.svg','docs\readme\windows.svg','docs\readme\conversion.svg') {
+        $to = Join-Path $base $file
+        Copy-Item -LiteralPath $file -Destination $to -Force
+        $outputs += $to
     }
     $manifest = foreach ($file in $outputs) {
         $hash = (Get-FileHash -LiteralPath $file).Hash
@@ -57,23 +101,41 @@ try {
         if ($LASTEXITCODE) { throw 'TSF test failed' }
     }
     if ($Zip) {
-        $name = 'HamType-0.1.0-preview.3-Windows-x64.zip'
+        $version = ($libraries -like 'HamType/*') -replace '^HamType/',''
+        $name = "HamType-$version-Windows-x64.zip"
+        $url = "https://github.com/hamster-poodle/HamType/releases/download/v$version/$name"
+        foreach ($doc in 'README.md','RELEASE.md') {
+            if (!(Get-Content -LiteralPath $doc -Raw).Contains($url)) { throw "Update download link in $doc to $url" }
+        }
+        $entries = [ordered]@{
+            'HamType/HamType.exe' = $launcher
+            'HamType/Install.cmd' = "$PSScriptRoot\install\Install.cmd"
+            'HamType/Uninstall.cmd' = "$PSScriptRoot\install\Uninstall.cmd"
+            'HamType/はじめに.txt' = "$PSScriptRoot\install\はじめに.txt"
+            'HamType/app/HamType.files' = "$base\HamType.files"
+        }
+        $hashes = @{}
+        foreach ($entry in $entries.Keys) { $hashes[$entry] = (Get-FileHash -LiteralPath $entries[$entry]).Hash }
+        foreach ($line in $manifest) {
+            $entry = 'HamType/app/' + $line.Substring(66).Replace('\','/')
+            $entries.Add($entry, (Join-Path $base $line.Substring(66)))
+            $hashes[$entry] = $line.Substring(0,64)
+        }
         $archive = Join-Path $PSScriptRoot $name
         $tmp = "$PSScriptRoot\out\$([guid]::NewGuid()).zip"
         $writer = [IO.Compression.ZipFile]::Open($tmp, 'Create')
         try {
-            foreach ($file in ($outputs + "$base\HamType.files")) {
-                $entry = [IO.Path]::GetRelativePath($base, $file).Replace('\','/')
-                [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($writer,$file,$entry,'Optimal') | Out-Null
+            foreach ($entry in $entries.Keys) {
+                [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($writer,$entries[$entry],$entry,'Optimal') | Out-Null
             }
         } finally { $writer.Dispose() }
         $reader = [IO.Compression.ZipFile]::OpenRead($tmp)
         try {
-            foreach ($line in $manifest) {
-                $entry = $reader.GetEntry($line.Substring(66).Replace('\','/'))
-                $stream = $entry.Open()
+            if ($reader.Entries.Count -ne $entries.Count) { throw 'Unexpected ZIP contents' }
+            foreach ($entry in $entries.Keys) {
+                $stream = $reader.GetEntry($entry).Open()
                 try {
-                    if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) -ne $line.Substring(0,64)) {
+                    if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)) -ne $hashes[$entry]) {
                         throw "Archive mismatch: $entry"
                     }
                 } finally { $stream.Dispose() }

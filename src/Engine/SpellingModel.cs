@@ -16,6 +16,13 @@ internal sealed class SpellingModel : IDisposable
     readonly Dictionary<(int, int), (int Priority, int Token)> pairs = [];
     readonly int[] bytes, background;
 
+    static SpellingModel()
+    {
+        // Disable the 1DS uploader before ORT initializes, and the Windows ETW provider via its API.
+        Environment.SetEnvironmentVariable("ORT_DISABLE_TELEMETRY", "1");
+        OrtEnv.Instance().DisableTelemetryEvents();
+    }
+
     public SpellingModel(string directory)
     {
         using var reader = new BinaryReader(File.OpenRead(Path.Combine(directory, "mmbert.bpe")));

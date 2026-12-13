@@ -1,7 +1,7 @@
 <Window x:Class="HamType.MainWindow"
   xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-  Title="HamType · Preview 3" Width="790" Height="524" MinWidth="540" MinHeight="392"
+  Title="HamType" Width="790" Height="524" MinWidth="540" MinHeight="392"
   FontFamily="Yu Gothic UI" FontSize="14" Background="#F4F5F8" Foreground="#192438"
   WindowStartupLocation="CenterScreen" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
   <Window.Resources>

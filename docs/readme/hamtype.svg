@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="500" height="88" viewBox="0 0 500 88" role="img">
+  <title>HamType</title>
+  <style>
+    .ink { fill: #1c2d46 }
+    @media (prefers-color-scheme: dark) { .ink { fill: #fff5e8 } }
+  </style>
+  <defs>
+    <g id="keys" fill="#ed9051">
+      <rect x="11" y="25" width="14" height="10" rx="3" opacity=".28"/>
+      <rect x="30" y="25" width="14" height="10" rx="3" opacity=".48"/>
+      <rect x="49" y="25" width="14" height="10" rx="3" opacity=".72"/>
+      <rect x="68" y="25" width="14" height="10" rx="3"/>
+      <rect x="19" y="40" width="14" height="10" rx="3" opacity=".36"/>
+      <rect x="38" y="40" width="14" height="10" rx="3" opacity=".62"/>
+      <rect x="57" y="40" width="25" height="10" rx="3" opacity=".87"/>
+      <rect x="29" y="55" width="14" height="10" rx="3" opacity=".52"/>
+      <rect x="48" y="55" width="34" height="10" rx="3" opacity=".77"/>
+    </g>
+  </defs>
+  <use xlink:href="#keys"/>
+  <use xlink:href="#keys" transform="translate(500) scale(-1 1)"/>
+  <g transform="translate(99 7) scale(.29)" stroke="#1c2d46" stroke-linejoin="round">
+    <g fill="#ffa960" stroke-width="13">
+      <circle cx="54" cy="67" r="38"/>
+      <circle cx="202" cy="67" r="38"/>
+    </g>
+    <g fill="#fff7ea" stroke="none">
+      <circle cx="57" cy="72" r="25"/>
+      <circle cx="199" cy="72" r="25"/>
+    </g>
+    <path d="M10 131C10 79 45 46 92 46H164C211 46 246 79 246 131V141C246 196 208 227 163 227H93C48 227 10 196 10 141Z" fill="#ffa960" stroke-width="13"/>
+    <path d="M26 161C26 115 79 101 109 137H147C177 101 230 115 230 161C230 201 186 220 128 220S26 201 26 161Z" fill="#fff7ea" stroke="none"/>
+    <g fill="#1c2d46" stroke="none">
+      <rect x="68" y="109" width="20" height="28" rx="10"/>
+      <rect x="168" y="109" width="20" height="28" rx="10"/>
+      <rect x="114" y="138" width="28" height="16" rx="8"/>
+      <ellipse cx="62" cy="153" rx="12" ry="5" fill="#ffab86"/>
+      <ellipse cx="194" cy="153" rx="12" ry="5" fill="#ffab86"/>
+    </g>
+    <path d="M101 156c0 19 27 19 27 0 0 19 27 19 27 0" fill="none" stroke-width="6"/>
+  </g>
+  <text class="ink" x="291" y="58" text-anchor="middle" font-family="Georgia, 'Palatino Linotype', serif" font-weight="bold" font-size="45" letter-spacing="-1.6">HamType</text>
+</svg>

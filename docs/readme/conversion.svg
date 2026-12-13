@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="500" height="106" viewBox="0 0 500 106" role="img">
+  <title>「橋」と出ても確定せずに続けると「箸を使ってそばを食べた」</title>
+  <style>
+    .ink { fill: #1c2d46 }
+    .keys { fill: #54657c }
+    @media (prefers-color-scheme: dark) {
+      .ink { fill: #fff7ea }
+      .keys { fill: #c4cfe0 }
+    }
+  </style>
+  <g class="keys" font-family="Consolas, 'SFMono-Regular', monospace" font-size="16" text-anchor="middle">
+    <text x="61" y="26">hashi</text>
+    <text x="328" y="26">+ wotsukattesobawotabeta</text>
+  </g>
+  <g stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <g stroke="#a2633e" stroke-width="2.4">
+      <path d="M13 64Q32 43 51 64M13 70Q32 49 51 70M17 56v12m10-18v10m10-10v10m10-4v12"/>
+      <path d="M11 76q5 4 10 0t10 0 10 0 10 0" stroke="#5299c9"/>
+    </g>
+    <path d="M114 64h38" stroke="#dc884d" stroke-width="2.5" stroke-dasharray="1 6"/>
+    <path d="m148 58 6 6-6 6" stroke="#dc884d" stroke-width="2.5"/>
+    <g stroke-width="2.3">
+      <path d="m193 60 17-17m-11 17 15-11" stroke="#b87543"/>
+      <path d="M181 56c-5-5 4-6 0-11m7 9c-5-5 4-6 0-11" stroke="#b9a08a"/>
+      <path d="M173 61q3 17 19 17t19-17Z" fill="#ffb16d" stroke="#a2633e"/>
+      <path d="M180 67h24" stroke="#fff5dd"/>
+      <path d="M185 80h14" stroke="#a2633e" stroke-width="3"/>
+    </g>
+    <path d="M100 49v30m391-30v30" stroke="#eb772e" stroke-width="2"/>
+    <path d="M63 85h32m128 0h264" stroke="#9baac0" stroke-width="1.5"/>
+  </g>
+  <g fill="#ffe2c4">
+    <rect x="63" y="46" width="32" height="35" rx="6"/>
+    <rect x="220" y="46" width="30" height="35" rx="6"/>
+  </g>
+  <g font-family="'Yu Gothic UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif" font-size="23" font-weight="600">
+    <text x="79" y="72" text-anchor="middle" fill="#9c410d">橋</text>
+    <text x="235" y="72" text-anchor="middle" fill="#9c410d">箸</text>
+    <text x="253" y="72" class="ink" textLength="232" lengthAdjust="spacingAndGlyphs">を使ってそばを食べた</text>
+  </g>
+</svg>

@@ -71,14 +71,45 @@ internal static class Setup
         return Convert.ToHexString(SHA256.HashData(stream));
     }
 
-    // Explorer and other text hosts can keep a mapped TIP until they exit. Rename
-    // changed files on the same volume instead of unregistering the active profile.
-    internal static void Update(string target, string staging, Action register)
+    static void CheckTree(string target)
     {
         if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0 ||
             Directory.EnumerateFileSystemEntries(target, "*", SearchOption.AllDirectories)
                 .Any(p => (File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0))
             throw new InvalidDataException(target);
+    }
+
+    static void DeleteOnReboot(string path)
+    {
+        const uint DelayUntilReboot = 4;
+        if (!MoveFileEx(path, null, DelayUntilReboot))
+            throw new IOException($"使用中の旧ファイルを削除できませんでした：{path}");
+    }
+
+    // A mapped DLL can survive both an update and an uninstall. Leave it outside
+    // the install directory so that a reinstall need not wait for a reboot.
+    static void DeleteFiles(string target, IEnumerable<string> paths, Action<string> deleteOnReboot)
+    {
+        string pending = target + "." + Guid.NewGuid().ToString("N") + ".old";
+        foreach (string path in paths)
+        {
+            try { File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Directory.CreateDirectory(pending);
+                string old = Path.Combine(pending, Guid.NewGuid().ToString("N"));
+                File.Move(path, old);
+                deleteOnReboot(old);
+            }
+        }
+        if (Directory.Exists(pending)) deleteOnReboot(pending);
+    }
+
+    // Explorer and other text hosts can keep a mapped TIP until they exit. Rename
+    // changed files on the same volume instead of unregistering the active profile.
+    internal static void Update(string target, string staging, Action register)
+    {
+        CheckTree(target);
         var names = StringComparer.OrdinalIgnoreCase;
         var installed = Files(target).ToDictionary(f => f.Name, f => f.Hash, names);
         var next = Files(staging).ToDictionary(f => f.Name, f => f.Hash, names);
@@ -118,17 +149,7 @@ internal static class Setup
             if (registering) register(); // restore the previous DLL's profile and icon
             throw;
         }
-        foreach (string path in saved)
-        {
-            string obsolete = path + suffix;
-            try { File.Delete(obsolete); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                const uint DelayUntilReboot = 4;
-                if (!MoveFileEx(obsolete, null, DelayUntilReboot))
-                    throw new IOException($"更新しました。使用中の旧ファイルを削除できませんでした：{obsolete}", ex);
-            }
-        }
+        DeleteFiles(target, saved.Select(path => path + suffix), DeleteOnReboot);
     }
 
     static void Install()
@@ -168,23 +189,32 @@ internal static class Setup
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
     }
 
+    // Verify the manifest before unregistering. Keep modified files and unrelated folders in place.
+    internal static void Remove(string target, Action unregister, Action<string> deleteOnReboot)
+    {
+        CheckTree(target);
+        List<string> files = [];
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { target };
+        foreach (var (name, hash) in Files(target))
+        {
+            string path = Path.Combine(target, name);
+            for (var dir = Path.GetDirectoryName(name); !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+                folders.Add(Path.Combine(target, dir));
+            if (File.Exists(path) && Hash(path) == hash) files.Add(path);
+        }
+        unregister();
+        DeleteFiles(target, files, deleteOnReboot);
+        File.Delete(Path.Combine(target, Manifest));
+        foreach (string dir in folders.OrderByDescending(p => p.Length))
+            if (Directory.Exists(dir) && !Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+    }
+
     static void Uninstall()
     {
         using var key = Registry.LocalMachine.OpenSubKey(ComKey);
         if (!string.Equals(key?.GetValue("") as string, Tip, StringComparison.OrdinalIgnoreCase) || !File.Exists(Tip))
             throw new InvalidOperationException("この HamType の登録は見つかりません。");
-        Register(false);
-        // Delete only the files installed from this distribution. Don't touch user dictionaries.
-        foreach (var (name, hash) in Files(Target))
-        {
-            string path = Path.Combine(Target, name);
-            try { if (File.Exists(path) && Hash(path) == hash) File.Delete(path); }
-            catch (IOException) { /* a running editor can still hold the DLL */ }
-        }
-        File.Delete(Path.Combine(Target, Manifest));
-        foreach (string dir in Directory.EnumerateDirectories(Target,"*",SearchOption.AllDirectories)
-                     .OrderByDescending(p => p.Length).Append(Target))
-            if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+        Remove(Target, () => Register(false), DeleteOnReboot);
     }
 
     public static int Run(string action)
@@ -204,7 +234,7 @@ internal static class Setup
             if (!InstallLayoutOrTip(Profile, add ? 0u : 1u) && add)
                 throw new InvalidOperationException("登録済みです。Windows の日本語キーボードに HamType を追加してください。");
             string status = add ? "Win + Space で HamType を選べます。" : "HamType の登録を解除しました。";
-            if (!add && Directory.Exists(Target)) status += $"\n使用中のファイルはサインアウト後に削除できます。\n{Target}";
+            if (!add && Directory.Exists(Target)) status += $"\n残っているファイルの場所：{Target}";
             MessageBox.Show(status, "HamType");
             return 0;
         }

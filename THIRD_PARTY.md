@@ -1,8 +1,18 @@
 # HamType — ライセンス
 
-`models/mmbert.onnx` と `models/mmbert.bpe` は [mmBERT-small](https://huggingface.co/jhu-clsp/mmBERT-small) です。[ONNX Community の INT8 版](https://huggingface.co/onnx-community/mmBERT-small-ONNX/tree/80c30b260b8c60d411beb0255f11bf52d214e483) の出力層を候補語の採点用に変更し、トークナイザーをバイナリ化したものを利用しています。配布版の `licenses/` にモデル、ONNX Runtime、.NET、Windows Desktop の各ライセンスと第三者表示を収録しています。
+HamType本体は [MIT License](LICENSE) です。以下のパスは配布ZIPの `HamType/app/` を基準にしています。
 
-## 表記判定の参考実装・モデル変換元：KoeType Spelling
+| 同梱物 | ライセンスと第三者表示 |
+| --- | --- |
+| [mmBERT-small](https://huggingface.co/jhu-clsp/mmBERT-small)（[MIT](https://github.com/JHU-CLSP/mmBERT/blob/main/LICENSE)） | `licenses/mmBERT-MIT.txt` |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime)（ネイティブ版・C# バインディング、MIT） | `licenses/onnxruntime-LICENSE`、`licenses/onnxruntime-ThirdPartyNotices.txt` |
+| [.NET Runtime](https://github.com/dotnet/runtime)（MIT） | `licenses/netcore-LICENSE.txt`、`licenses/netcore-THIRD-PARTY-NOTICES.txt` |
+| [Windows Desktop Runtime](https://github.com/dotnet/windowsdesktop)（MIT） | `licenses/windowsdesktop-LICENSE.txt` |
+| [System.Numerics.Tensors](https://www.nuget.org/packages/System.Numerics.Tensors/)（MIT） | `licenses/tensors-LICENSE.txt`、`licenses/tensors-THIRD-PARTY-NOTICES.txt` |
+
+`models/mmbert.onnx` は [ONNX CommunityのINT8版](https://huggingface.co/onnx-community/mmBERT-small-ONNX/tree/80c30b260b8c60d411beb0255f11bf52d214e483) の出力層を候補語の採点用に変更したものです。`models/mmbert.bpe` はトークナイザーをバイナリ化したものです。
+
+## 表記判定の参考実装・モデル変換元とダウンロードボタンの原案：[KoeType](https://github.com/hamster-poodle/KoeType)
 
 MIT License
 

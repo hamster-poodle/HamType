@@ -53,6 +53,39 @@ static class TestWindow
             File.ReadAllText(extra) != "keep" || Directory.GetFiles(target).Length != 4)
             throw new Exception("Update did not preserve unrelated files");
         Console.WriteLine("PASS: upgrade, mapped TIP rollback, modified and unrelated file preservation");
+
+        File.WriteAllText(exe, "edited");
+        var userFolder = Directory.CreateDirectory(Path.Combine(target, "my folder"));
+        Setup.Remove(target, () => ++calls, _ => throw new Exception("Unexpected deferred delete"));
+        if (calls != 4 || File.Exists(tip) || File.ReadAllText(exe) != "edited" ||
+            File.ReadAllText(extra) != "keep" || !userFolder.Exists)
+            throw new Exception("Uninstall did not preserve other files");
+
+        var clean = Directory.CreateDirectory(Path.Combine(root, "clean")).FullName;
+        string active = Path.Combine(clean, "HamTypeTip.dll");
+        File.Copy(dll, active);
+        Directory.CreateDirectory(Path.Combine(clean, "docs", "readme"));
+        string doc = Path.Combine(clean, "docs", "readme", "hamtype.svg");
+        File.WriteAllText(doc, "logo");
+        File.WriteAllLines(Path.Combine(clean, "HamType.files"),
+            [$"{Hash(active)}  HamTypeTip.dll", $@"{Hash(doc)}  docs\readme\hamtype.svg"]);
+        mapped = NativeLibrary.Load(active);
+        List<string> pending = [];
+        try
+        {
+            Setup.Remove(clean, () => ++calls, pending.Add);
+            if (calls != 5 || Directory.Exists(clean)) throw new Exception("Uninstall blocked reinstall");
+            Directory.CreateDirectory(clean);
+            File.Copy(dll, active);
+        }
+        finally { NativeLibrary.Free(mapped); }
+        foreach (string old in pending)
+        {
+            if (Directory.Exists(old)) Directory.Delete(old);
+            else File.Delete(old);
+        }
+        if (Hash(active) != Hash(dll)) throw new Exception("Deferred removal affected new install");
+        Console.WriteLine("PASS: uninstall, reinstall with mapped TIP, local file and folder preservation");
     }
 
     [STAThread]

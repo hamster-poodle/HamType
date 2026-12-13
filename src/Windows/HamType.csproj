@@ -9,4 +9,12 @@
     <InternalsVisibleTo Include="Window" />
     <Content Include="HamType.ico" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
+  <!-- The ZIP opens the same self-contained app from one level above its runtime. -->
+  <Target Name="PortableLauncher" AfterTargets="Publish" Condition="'$(PortableLauncherPath)' != ''">
+    <CreateAppHost AppHostSourcePath="$(AppHostSourcePath)"
+                   AppHostDestinationPath="$(PortableLauncherPath)"
+                   AppBinaryName="app\$(AssemblyName)$(TargetExt)"
+                   IntermediateAssembly="@(IntermediateAssembly->'%(FullPath)')"
+                   WindowsGraphicalUserInterface="true" />
+  </Target>
 </Project>

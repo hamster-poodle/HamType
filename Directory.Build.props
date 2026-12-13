@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
-    <Version>0.1.0</Version>
-    <InformationalVersion>0.1.0-preview.3</InformationalVersion>
+    <Version>0.1.0-preview.4</Version>
+    <RuntimeFrameworkVersion Condition="'$(SelfContained)' == 'true'">10.0.16</RuntimeFrameworkVersion>
   </PropertyGroup>
 </Project>

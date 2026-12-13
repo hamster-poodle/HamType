@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -19,6 +20,8 @@ public partial class MainWindow : Window
     {
         composer = new(engine);
         InitializeComponent();
+        var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+        if (version != null) Title += " · " + version.InformationalVersion.Split('+')[0];
         Icon = Desktop.Face;
         timer.Tick += (_, _) => Apply(Composer.Poll);
         Pad.TextChanged += (_, _) =>

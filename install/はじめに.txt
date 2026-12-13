@@ -1,0 +1,25 @@
+HamType  |  Windows 11 x64・日本語入力
+
+まずは、インストールせずに試せます。
+
+  1. このフォルダの HamType.exe を開きます。
+  2. 左下に「mmBERT-small · ローカル」と出たら、hashi と打ちます。
+  3. 「橋」のまま、スペースもEnterも押さずに wotsukattesobawotabeta と続けます。
+     「箸を使ってそばを食べた」に変わったら、最後に . で確定します。
+
+入力した文章は保存されません。閉じる前に「コピー」で取り出してください。
+
+ほかのアプリでも使う
+  Install.cmd を実行し、管理者確認のあと Win + Space で HamType を選びます。
+  タスクバーのハムスターを右クリックすると「設定」「要注意語」を開けます。
+
+更新・削除
+  更新は新版を別の場所に展開して Install.cmd を実行します。
+  削除は別の入力方式に切り替え、HamTypeを閉じて Uninstall.cmd を実行します。
+  辞書と設定は残ります。入力画面を試しただけなら登録解除は不要です。
+
+Windowsの日本語言語機能が必要です。app フォルダも一緒に置いてください。
+「辞書変換のみ」と出る場合は app\GUIDE.md の「うまく動かないとき」をご覧ください。
+
+配布元・使い方  https://github.com/hamster-poodle/HamType
+ライセンス      app\LICENSE、app\THIRD_PARTY.md、app\licenses
