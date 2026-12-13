@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 
 static class TestWindow
@@ -105,7 +106,7 @@ static class TestWindow
             int success = 1;
             window.ContentRendered += async (_, _) =>
             {
-                void Type(string keys)
+                void Type(string keys, bool direct = false)
                 {
                     foreach (var key in keys)
                     {
@@ -113,8 +114,26 @@ static class TestWindow
                         var input = new TextCompositionEventArgs(Keyboard.PrimaryDevice, text)
                             { RoutedEvent = TextCompositionManager.PreviewTextInputEvent };
                         editor.RaiseEvent(input);
-                        if (!input.Handled) throw new Exception("Unhandled key");
+                        if (input.Handled == direct) throw new Exception($"Wrong input mode for {key}");
+                        if (direct)
+                        {
+                            input.RoutedEvent = TextCompositionManager.TextInputEvent;
+                            editor.RaiseEvent(input);
+                        }
                     }
+                }
+                void KeyDown(Key key)
+                {
+                    var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(editor), 0, key)
+                        { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+                    editor.RaiseEvent(input);
+                    if (!input.Handled) throw new Exception($"Unhandled {key}");
+                }
+                void Switch(int vk, bool alt = false)
+                {
+                    var msg = new MSG { hwnd = new WindowInteropHelper(window).Handle,
+                        message = alt ? 0x104 : 0x100, wParam = vk, lParam = alt ? 0x20290001 : 1 };
+                    if (!ComponentDispatcher.RaiseThreadMessage(ref msg)) throw new Exception($"Unhandled switch {vk:X}");
                 }
                 async Task Expect(string expected)
                 {
@@ -127,6 +146,26 @@ static class TestWindow
                 try
                 {
                     if (!await converter.Ready) throw new Exception("Converter not ready");
+                    Type("tsu");
+                    await Expect("つ");
+                    KeyDown(Key.Back);
+                    await Expect("");
+                    Type("hashi");
+                    await Expect("橋");
+                    Switch(0xf3); // half/full-width
+                    if (choices.Children.Count != 0) throw new Exception("Stale candidates on mode switch");
+                    Type("Hello World! 2.0", direct: true);
+                    await Expect("橋Hello World! 2.0");
+                    Switch(0xc0, alt: true);
+                    Type("tsu");
+                    Switch(0x1a); // IME off
+                    Type("x", direct: true);
+                    Switch(0x16); // IME on
+                    Type("tsu");
+                    KeyDown(Key.Escape);
+                    await Expect("橋Hello World! 2.0つx");
+                    editor.Clear();
+                    Console.WriteLine("PASS: WPF Backspace, commit on switch, direct English and resume");
                     Type("hashi");
                     await Expect("橋");
                     if (choices.Children.Count != 3) throw new Exception("Missing choices");

@@ -50,10 +50,15 @@ static bool privateInput(ITfContext* ctx, TfEditCookie ec, ITfRange* range) {
     return block;
 }
 
-class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public ITfCompositionSink, private Ref {
+class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public ITfCompositionSink,
+                  public ITfCompartmentEventSink, private Ref {
     ComPtr<ITfThreadMgr> manager;
     ComPtr<ITfLangBarItemMgr> bar;
     ComPtr<Tray> tray;
+    ComPtr<ITfCompartment> openState;
+    ComPtr<ITfSource> changes;
+    DWORD changeCookie = TF_INVALID_COOKIE;
+    bool japaneseMode = true;
     ComPtr<ITfContext> context;
     ComPtr<ITfComposition> composition;
     TfClientId client = TF_CLIENTID_NULL;
@@ -109,9 +114,9 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
         shown.clear();
     }
 
-    void finish() {
+    void finish(wchar_t key = Flush) {
         if (context && !busy) {
-            if (edit(context.Get(), Flush) != S_OK) clear();
+            if (edit(context.Get(), key) != S_OK) clear();
         }
     }
 
@@ -233,21 +238,35 @@ class Tip final : public ITfTextInputProcessorEx, public ITfKeyEventSink, public
         return composition ? Flush : Pass;
     }
 
-    void open(bool value) {
-        ComPtr<ITfCompartmentMgr> scopes;
-        ComPtr<ITfCompartment> state;
-        if (SUCCEEDED(manager.As(&scopes)) &&
-            SUCCEEDED(scopes->GetCompartment(GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, &state))) {
-            VARIANT mode{};
-            mode.vt = VT_I4; mode.lVal = value ? 1 : 0;
-            state->SetValue(client, &mode);
+    enum class ModeKey { None, Toggle, Japanese, English };
+    static ModeKey modeKey(WPARAM vk, LPARAM lp) {
+        if (GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0)
+            return ModeKey::None;
+        switch (vk) {
+            case VK_KANJI: case VK_DBE_SBCSCHAR: case VK_DBE_DBCSCHAR: return ModeKey::Toggle;
+            case VK_IME_ON: case VK_DBE_HIRAGANA: case VK_KANA: case VK_CONVERT: return ModeKey::Japanese;
+            case VK_IME_OFF: case VK_DBE_ALPHANUMERIC: case VK_NONCONVERT: return ModeKey::English;
+            case VK_OEM_3: // Alt + ` on a US keyboard
+                if (GetKeyState(VK_MENU) < 0 && ((lp >> 16) & 0xff) == 0x29) return ModeKey::Toggle;
         }
+        return ModeKey::None;
     }
 
-    static bool toggle(WPARAM vk) {
-        return vk == VK_KANJI || vk == VK_IME_ON || vk == VK_IME_OFF ||
-               vk == VK_DBE_SBCSCHAR || vk == VK_DBE_DBCSCHAR || vk == VK_DBE_HIRAGANA ||
-               vk == VK_DBE_ALPHANUMERIC;
+    void setMode(bool enable) {
+        if (japaneseMode == enable) return;
+        // Commit like Enter (including a final n) before the host receives its first
+        // English keystroke. No shortcut, space or punctuation is composed in that mode.
+        if (!enable) finish(L'\r');
+        japaneseMode = enable;
+        if (tray) tray->setMode(enable);
+    }
+
+    void open(bool enable) {
+        setMode(enable);
+        if (!openState) return;
+        VARIANT mode{};
+        mode.vt = VT_I4; mode.lVal = enable ? 1 : 0;
+        openState->SetValue(client, &mode);
     }
 
 public:
@@ -260,6 +279,7 @@ public:
             *out = static_cast<ITfTextInputProcessorEx*>(this);
         else if (id == IID_ITfKeyEventSink) *out = static_cast<ITfKeyEventSink*>(this);
         else if (id == IID_ITfCompositionSink) *out = static_cast<ITfCompositionSink*>(this);
+        else if (id == IID_ITfCompartmentEventSink) *out = static_cast<ITfCompartmentEventSink*>(this);
         else return E_NOINTERFACE;
         AddRef(); return S_OK;
     }
@@ -282,11 +302,23 @@ public:
             tray.Attach(new (std::nothrow) Tray);
             if (tray && FAILED(bar->AddItem(tray.Get()))) tray.Reset();
         }
+        ComPtr<ITfCompartmentMgr> scopes;
+        if (SUCCEEDED(manager.As(&scopes)) &&
+            SUCCEEDED(scopes->GetCompartment(GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, &openState)) &&
+            SUCCEEDED(openState.As(&changes))) {
+            changes->AdviseSink(IID_ITfCompartmentEventSink, static_cast<ITfCompartmentEventSink*>(this), &changeCookie);
+        }
+        OnChange(GUID_COMPARTMENT_KEYBOARD_OPENCLOSE);
         channel.warm();
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Deactivate() override {
-        finish();
+        if (changes && changeCookie != TF_INVALID_COOKIE) changes->UnadviseSink(changeCookie);
+        changeCookie = TF_INVALID_COOKIE;
+        changes.Reset();
+        openState.Reset();
+        finish(L'\r');
+        japaneseMode = true;
         if (tray) bar->RemoveItem(tray.Get());
         tray.Reset();
         bar.Reset();
@@ -303,27 +335,31 @@ public:
         if (composition.Get() == ended) clear();
         return S_OK;
     }
+    HRESULT STDMETHODCALLTYPE OnChange(REFGUID id) override {
+        if (id == GUID_COMPARTMENT_KEYBOARD_OPENCLOSE)
+            setMode(flag(manager.Get(), id, true));
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE OnSetFocus(BOOL on) override {
         foreground = on != FALSE;
-        if (!foreground) finish();
+        if (!foreground) finish(L'\r');
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnTestKeyDown(ITfContext* ctx, WPARAM vk, LPARAM lp, BOOL* eaten) override {
-        *eaten = !busy && canEdit(ctx) && (toggle(vk) ||
-            (flag(manager.Get(), GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, true) && mapKey(vk,lp) != Pass));
+        *eaten = !busy && canEdit(ctx) && (modeKey(vk, lp) != ModeKey::None ||
+            (japaneseMode && mapKey(vk, lp) != Pass));
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE OnKeyDown(ITfContext* ctx, WPARAM vk, LPARAM lp, BOOL* eaten) override {
         *eaten = FALSE;
         if (busy || !canEdit(ctx)) return S_OK;
         if (context && context.Get() != ctx) finish();
-        bool enabled = flag(manager.Get(), GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, true);
-        if (toggle(vk)) {
-            finish();
-            open(vk == VK_IME_ON || vk == VK_DBE_HIRAGANA ? true :
-                 vk == VK_IME_OFF || vk == VK_DBE_ALPHANUMERIC ? false : !enabled);
+        auto mode = modeKey(vk, lp);
+        if (mode != ModeKey::None) {
+            if (!(lp & (1L << 30)))
+                open(mode == ModeKey::Toggle ? !japaneseMode : mode == ModeKey::Japanese);
             *eaten = TRUE;
-        } else if (enabled) {
+        } else if (japaneseMode) {
             wchar_t key = mapKey(vk, lp);
             if (key != Pass) *eaten = edit(ctx, key) == S_OK && key != Flush;
         }

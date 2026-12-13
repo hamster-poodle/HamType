@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
@@ -12,7 +13,7 @@ public partial class MainWindow : Window
     readonly Composer composer;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(15) };
     int anchor, length;
-    bool applying;
+    bool applying, japaneseMode = true;
     string[] displayed = [];
     int selected = -1;
 
@@ -40,14 +41,68 @@ public partial class MainWindow : Window
             Model.Text = !engine.HasJapanese ? "日本語の言語機能が必要です" :
                 engine.HasModel ? "mmBERT-small  ·  ローカル" : "辞書変換のみ";
         };
-        Closed += (_, _) => { timer.Stop(); composer.Dispose(); };
+        // The pad runs without the system IME. VK_IME_ON/OFF have no WPF Key
+        // equivalents, so handle the switch before WPF translates the key.
+        ComponentDispatcher.ThreadFilterMessage += InputModeKey;
+        InputLanguageManager.Current.InputLanguageChanged += LanguageChanged;
+        Closed += (_, _) =>
+        {
+            ComponentDispatcher.ThreadFilterMessage -= InputModeKey;
+            InputLanguageManager.Current.InputLanguageChanged -= LanguageChanged;
+            timer.Stop();
+            composer.Dispose();
+        };
     }
 
-    void ShowHints() => ReadingLine.Text = "Space   候補切替　　Tab   次の語　　Enter   確定";
+    void ShowHints() => ReadingLine.Text = japaneseMode ? "Space   候補切替　　Tab   次の語　　Enter   確定" : "英数";
+
+    void SetMode(bool japanese)
+    {
+        if (japaneseMode == japanese) return;
+        Finish();
+        japaneseMode = japanese;
+        Hint.Text = japanese ? "ローマ字で入力" : "英数入力";
+        ShowHints();
+    }
+
+    void LanguageChanged(object sender, InputLanguageEventArgs e)
+    {
+        if (!Pad.IsKeyboardFocused) return;
+        string language = e.NewLanguage.TwoLetterISOLanguageName;
+        if (language is "ja" or "en") SetMode(language == "ja");
+    }
+
+    void InputModeKey(ref MSG msg, ref bool handled)
+    {
+        const int keyDown = 0x100, sysKeyDown = 0x104;
+        const int imeOn = 0x16, imeOff = 0x1a;
+        if (handled || msg.message is not (keyDown or sysKeyDown) || !Pad.IsKeyboardFocused ||
+            (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Windows)) != 0) return;
+        int vk = (int)msg.wParam;
+        bool japanese;
+        switch (KeyInterop.KeyFromVirtualKey(vk))
+        {
+            case Key.HanjaMode or Key.DbeSbcsChar or Key.DbeDbcsChar:
+            case Key.Oem3 when msg.message == sysKeyDown && ((msg.lParam >> 16) & 0xff) == 0x29:
+                japanese = !japaneseMode;
+                break;
+            case Key.ImeNonConvert or Key.DbeAlphanumeric:
+            case Key.None when vk == imeOff:
+                japanese = false;
+                break;
+            case Key.ImeConvert or Key.KanaMode or Key.DbeHiragana:
+            case Key.None when vk == imeOn:
+                japanese = true;
+                break;
+            default: return;
+        }
+        handled = true;
+        if ((msg.lParam & (1 << 30)) == 0) SetMode(japanese);
+    }
 
     void Typed(object sender, TextCompositionEventArgs e)
     {
-        if (e.Text.Length == 0 || !e.Text.All(c => c is >= '!' and <= '~')) return;
+        if (!japaneseMode || e.Text.Length == 0 || !e.Text.All(c => c is >= '!' and <= '~')) return;
         e.Handled = true;
         foreach (char c in e.Text) Apply(c);
     }

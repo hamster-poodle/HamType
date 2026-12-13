@@ -16,8 +16,14 @@ class Tray final : public ITfLangBarItemButton, public ITfSource, private Ref {
         { Editor, L"入力画面を開く", L"--editor" }
     };
     ComPtr<ITfLangBarItemSink> sink;
+    bool japaneseMode = true;
 
 public:
+    void setMode(bool enable) {
+        japaneseMode = enable;
+        if (sink) sink->OnUpdate(TF_LBI_TOOLTIP);
+    }
+
     ULONG STDMETHODCALLTYPE AddRef() override { return retain(); }
     ULONG STDMETHODCALLTYPE Release() override { return release(); }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
@@ -59,7 +65,11 @@ public:
         *text = SysAllocString(L"HamType");
         return *text ? S_OK : E_OUTOFMEMORY;
     }
-    HRESULT STDMETHODCALLTYPE GetTooltipString(BSTR* text) override { return GetText(text); }
+    HRESULT STDMETHODCALLTYPE GetTooltipString(BSTR* text) override {
+        if (!text) return E_POINTER;
+        *text = SysAllocString(japaneseMode ? L"HamType · 日本語" : L"HamType · 英数");
+        return *text ? S_OK : E_OUTOFMEMORY;
+    }
     HRESULT STDMETHODCALLTYPE GetStatus(DWORD* status) override {
         if (!status) return E_POINTER;
         *status = 0;

@@ -58,7 +58,6 @@ public static class Romaji
     static readonly HashSet<string> Prefixes = Table.Keys
         .SelectMany(s => Enumerable.Range(1, s.Length - 1).Select(i => s[..i])).ToHashSet();
 
-    // Parse from the original keystrokes, so undoing the second "k" undoes っ as well.
     public static bool IsAddress(string raw, IReadOnlyList<string> latin)
     {
         if (raw.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
@@ -67,14 +66,34 @@ public static class Romaji
         return dot > 0 && latin.Contains(raw[..dot], StringComparer.OrdinalIgnoreCase);
     }
 
-    public static Reading Parse(string raw, bool finish = false, IReadOnlyList<string>? latin = null)
+    // F10 can recover the original keys up to the last complete syllable.
+    // A cut inside a conversion (東京 → 東) has no corresponding key boundary.
+    internal static string KeysForPrefix(string raw, string keep, IReadOnlyList<string> latin)
     {
-        latin ??= [];
+        if (raw.StartsWith(keep, StringComparison.Ordinal)) return keep;
+        List<(int Key, int Kana)> boundaries = [];
+        var reading = Parse(raw, false, latin, 0, boundaries);
+        int shared = reading.Kana.AsSpan().CommonPrefixLength(keep.AsSpan());
+        for (int i = boundaries.Count - 1; i >= 0; i--)
+        {
+            var (key, kana) = boundaries[i];
+            if (kana <= shared) return raw[..key] + keep[kana..];
+        }
+        return keep;
+    }
+
+    public static Reading Parse(string raw, bool finish = false, IReadOnlyList<string>? latin = null) =>
+        Parse(raw, finish, latin ?? [], 0);
+
+    internal static Reading Parse(string raw, bool finish, IReadOnlyList<string> latin, int formed,
+                                  List<(int Key, int Kana)>? boundaries = null)
+    {
         if (IsAddress(raw, latin)) return new(raw, "");
         string s = raw.ToLowerInvariant();
         StringBuilder kana = new();
         for (int i = 0; i < s.Length;)
         {
+            boundaries?.Add((i, kana.Length));
             // Reparse the raw keys when a term completes: ぎ… -> github. Continue with kana
             // directly after the term (e.g. githubde) without switching the keyboard layout.
             int literal = 0;
@@ -88,6 +107,11 @@ public static class Romaji
             {
                 kana.Append(raw.AsSpan(i, literal));
                 i += literal;
+                continue;
+            }
+            if (i < formed)
+            {
+                kana.Append(raw[i++]);
                 continue;
             }
             char c = s[i];

@@ -79,6 +79,38 @@ try
     Check(!session.Active, "stale composition");
     Check((await Type("sh\b")).Live == "s", "pending consonant");
     session.Reset();
+    foreach (var (raw, before, after) in new[] {
+        ("tsu","つ",""), ("tu","つ",""), ("ts","ts","t"), ("xtsu","っ",""),
+        ("hashi","橋",""), ("hashi ","箸",""), ("toukyou","東京","東"),
+        ("kya\u0001","きゃ","き"), ("ttsu\u0001","っつ","っ"), ("nn\u0001","ん",""),
+        ("natsu\u0002","ナツ","ナ"), ("tsu\u0003","tsu","ts"),
+        ("github","github","githu"), ("github.com","github.com","github.co")
+    })
+    {
+        var first = await Type(raw);
+        Check(first.Live == before, $"Before deletion: {raw}: {first.Live}");
+        var result = await Type("\b");
+        Check(result.Live == after && result.Commit == "" && session.Active == (after.Length > 0),
+              $"Backspace: {before} → {result.Live}");
+        if (session.Active) Check((await Type("\r")).Commit == after, $"Commit after deleting from {before}");
+        session.Reset();
+    }
+    Check((await Type("tsu\bshi")).Live == "し", "stale consonant after rapid deletion");
+    session.Reset();
+    Check((await Type("kakitsu\u0001\b\u0003")).Live == "kaki", "F10 after deleting つ");
+    session.Reset();
+    Check((await Type("ttsu\u0001\ba\u0001")).Live == "っあ", "small っ became part of the next syllable");
+    session.Reset();
+    Check((await Type("github\bx")).Live == "githux", "reparsed a partially deleted English word");
+    session.Reset();
+    Check((await Type("github\b\b\b\b\b\b")).Live == "" && !session.Active, "repeated deletion");
+    session.Reset();
+    await Type("hashi ");
+    await Type("wo");
+    Check((await Type("\b")).Live == "箸", "lost earlier manual candidate");
+    Check((await Type("wotsukattesobawotabeta")).Live == "箸を使ってそばを食べた", "continuation after deletion");
+    session.Reset();
+    Console.WriteLine("PASS: Backspace removes one displayed character including つ, 橋, 東京 and literal English");
     Check((await Type("nihon\x01\r")).Commit == "にほん","trailing n");
     Check((await Type("HamType\x03\r")).Commit == "HamType", "literal");
     foreach (var (raw, expected) in new[] {

@@ -14,7 +14,7 @@ public:
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
         if (id == IID_IUnknown || id == IID_ITfThreadMgr) *out = static_cast<ITfThreadMgr*>(this);
         else if (id == IID_ITfKeystrokeMgr) *out = static_cast<ITfKeystrokeMgr*>(this);
-        else if (id == IID_ITfLangBarItemMgr) return inner->QueryInterface(id, out);
+        else if (id == IID_ITfLangBarItemMgr || id == IID_ITfCompartmentMgr) return inner->QueryInterface(id, out);
         else { *out = nullptr; return E_NOINTERFACE; }
         AddRef();
         return S_OK;

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace HamType;
@@ -12,6 +13,11 @@ public sealed class Composer(Converter converter) : IDisposable
     sealed class Sentence
     {
         public string Raw = "";
+        // After deletion, the surviving reading is already formed. Only the
+        // unfinished tail and new keys should enter the romaji parser again.
+        public int Formed;
+        string formedKeys = "";
+        string Keys => Formed == 0 ? Raw : formedKeys + Raw[Formed..];
         public Reading Reading = new("", "");
         public Frame Last = new("", []);
         public bool Provisional;
@@ -34,7 +40,7 @@ public sealed class Composer(Converter converter) : IDisposable
 
         public string Render()
         {
-            if (Override == Latin) return Raw + Stop;
+            if (Override == Latin) return Keys + Stop;
             string kana = Reading.Kana;
             if (Override == Hiragana) return kana + Reading.Tail + Stop;
             if (Override == Katakana) return Romaji.Katakana(kana) + Reading.Tail + Stop;
@@ -47,6 +53,56 @@ public sealed class Composer(Converter converter) : IDisposable
                 start += part.Kana.Length;
             }
             return output.Append(kana.AsSpan(start)).Append(Reading.Tail).Append(Stop).ToString();
+        }
+
+        // Delete from the frame the user actually saw, even if a newer result
+        // arrived between the last paint and this key. Keep earlier candidates live.
+        public void Backspace(IReadOnlyList<string> latin)
+        {
+            if (Stop.Length != 0) { Stop = ""; return; }
+            if (Job != null) Job.Cancelled = true;
+            Job = null;
+            Provisional = false;
+            if (Override == Latin)
+            {
+                string keys = Keys;
+                Raw = keys[..StringInfo.ParseCombiningCharacters(keys)[^1]];
+                Formed = 0;
+                formedKeys = "";
+                Reading = Romaji.Parse(Raw, true, latin);
+                Last = Frame.Literal(Reading.Kana);
+                Manual.Clear();
+                return;
+            }
+
+            string visible = Override == Katakana ? Reading.Kana : Render();
+            string tail = Reading.Tail;
+            int end = tail.Length == 0 ? StringInfo.ParseCombiningCharacters(visible)[^1] : visible.Length - tail.Length;
+            if (tail.Length != 0) tail = tail[..^1];
+            int start = 0, written = 0;
+            List<Part> parts = [];
+            if (Override == 0)
+            {
+                foreach (var p in Last.Parts)
+                {
+                    if (!Reading.Kana.AsSpan(start).StartsWith(p.Kana.AsSpan(), StringComparison.Ordinal)) break;
+                    var value = Manual.GetValueOrDefault((start, p.Kana), p.Value);
+                    if (written + value.Length > end) break;
+                    parts.Add(p);
+                    written += value.Length;
+                    start += p.Kana.Length;
+                }
+            }
+            foreach (var span in Manual.Keys.ToArray())
+                if (span.Start >= start) Manual.Remove(span);
+            string fragment = visible[written..end];
+            if (fragment.Length > 0) parts.Add(new(fragment, [fragment], 0));
+            string kana = Reading.Kana[..start] + fragment;
+            formedKeys = Romaji.KeysForPrefix(Keys, kana, latin);
+            Formed = kana.Length;
+            Raw = kana + tail;
+            Reading = new(kana, tail);
+            Last = new(kana, parts.ToArray());
         }
 
         public (int Start, Part Part)[] Choices()
@@ -66,14 +122,14 @@ public sealed class Composer(Converter converter) : IDisposable
             Array.IndexOf(p.Forms, Manual.GetValueOrDefault((start, p.Kana), p.Value));
     }
 
-    readonly Queue<Sentence> sealedLines = new();
+    readonly List<Sentence> sealedLines = [];
     Sentence current = new();
     public bool Active => current.Raw.Length > 0 || sealedLines.Count > 0;
 
     void Schedule(bool finish)
     {
         var s = current;
-        s.Reading = Romaji.Parse(s.Raw, finish, converter.Latin);
+        s.Reading = Romaji.Parse(s.Raw, finish, converter.Latin, s.Formed);
         if (s.Job?.Kana == s.Reading.Kana) return;
         if (s.Job != null) s.Job.Cancelled = true;
         s.Job = s.Reading.Kana == s.Last.Kana && !s.Provisional
@@ -84,7 +140,7 @@ public sealed class Composer(Converter converter) : IDisposable
     {
         Schedule(true);
         current.Stop = stop;
-        sealedLines.Enqueue(current);
+        sealedLines.Add(current);
         current = new();
     }
 
@@ -99,7 +155,7 @@ public sealed class Composer(Converter converter) : IDisposable
 
     public Update Step(char key)
     {
-        current.Collect();
+        if (key != '\b') current.Collect();
         switch (key)
         {
             case Poll: break;
@@ -108,13 +164,14 @@ public sealed class Composer(Converter converter) : IDisposable
                 current = new();
                 break;
             case '\b':
-                if (current.Raw.Length == 0) break;
-                current.Raw = current.Raw[..^1];
-                current.Override = '\0';
-                Schedule(false);
-                foreach (var span in current.Manual.Keys.ToArray())
-                    if (span.Start + span.Kana.Length > current.Reading.Kana.Length)
-                        current.Manual.Remove(span);
+                if (current.Raw.Length == 0)
+                {
+                    if (sealedLines.Count == 0) break;
+                    // A just-typed punctuation mark may still be waiting for scoring.
+                    current = sealedLines[^1];
+                    sealedLines.RemoveAt(sealedLines.Count - 1);
+                }
+                current.Backspace(converter.Latin);
                 break;
             case '\r':
                 if (current.Raw.Length > 0) Seal("");
@@ -158,13 +215,14 @@ public sealed class Composer(Converter converter) : IDisposable
         // A punctuation key creates a boundary, not a pause. Type the next sentence while the
         // previous one is still being scored; commit only a contiguous prefix, in input order.
         long deadline = Environment.TickCount64 + (key == '\r' ? 100 : 0);
-        while (sealedLines.TryPeek(out var line))
+        while (sealedLines.Count != 0)
         {
+            var line = sealedLines[0];
             line.Collect((int)Math.Clamp(deadline - Environment.TickCount64, 0L, 100L));
             if (line.Job != null && key != '\r' && sealedLines.Count < 4) break;
             if (line.Job != null) line.Job.Cancelled = true;
             committed.Append(line.Render());
-            sealedLines.Dequeue();
+            sealedLines.RemoveAt(0);
         }
         foreach (var line in sealedLines) live.Append(line.Render());
         live.Append(current.Render());

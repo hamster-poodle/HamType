@@ -1,6 +1,7 @@
 // Real Windows TSF document, in this process only. Does not register the test TIP or send keys to the desktop.
 #include "../native/common.h"
 #include <ctffunc.h>
+#include <ime.h>
 #include "TestThread.h"
 #include <iostream>
 #include <stdexcept>
@@ -53,11 +54,12 @@ static void checkMenu(ITfLangBarItemMgr* bar) {
     std::cout << "PASS: HamType taskbar button and menu" << std::endl;
 }
 
-class ReadText final : public ITfEditSession {
+class TestEdit final : public ITfEditSession {
     ULONG refs = 1;
     ITfContext* ctx;
+    std::wstring_view insert;
 public:
-    explicit ReadText(ITfContext* target) : ctx(target) {}
+    explicit TestEdit(ITfContext* target, std::wstring_view input = {}) : ctx(target), insert(input) {}
     std::wstring result;
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
         if (id != IID_IUnknown && id != IID_ITfEditSession) return E_NOINTERFACE;
@@ -67,6 +69,15 @@ public:
     ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
     ULONG STDMETHODCALLTYPE Release() override { return --refs; }
     HRESULT STDMETHODCALLTYPE DoEditSession(TfEditCookie ec) override {
+        if (!insert.empty()) {
+            ComPtr<ITfInsertAtSelection> writer;
+            ComPtr<ITfRange> range;
+            CHECK_HR(ctx->QueryInterface(IID_PPV_ARGS(&writer)));
+            CHECK_HR(writer->InsertTextAtSelection(ec, 0, insert.data(), static_cast<LONG>(insert.size()), &range));
+            CHECK_HR(range->Collapse(ec, TF_ANCHOR_END));
+            TF_SELECTION caret{range.Get(), {TF_AE_NONE, FALSE}};
+            return ctx->SetSelection(ec, 1, &caret);
+        }
         ComPtr<ITfRange> start, end;
         CHECK_HR(ctx->GetStart(ec, &start));
         CHECK_HR(ctx->GetEnd(ec, &end));
@@ -80,11 +91,22 @@ public:
 };
 
 static std::wstring text(ITfContext* ctx, TfClientId id) {
-    ReadText session(ctx);
+    TestEdit session(ctx);
     HRESULT hr;
     REQUIRE(ctx->RequestEditSession(id, &session, TF_ES_READ | TF_ES_SYNC, &hr));
     REQUIRE(hr);
     return session.result;
+}
+
+static void expectCommitted(ITfContext* ctx) {
+    ComPtr<ITfContextComposition> owner;
+    ComPtr<IEnumITfCompositionView> items;
+    ComPtr<ITfCompositionView> item;
+    REQUIRE(ctx->QueryInterface(IID_PPV_ARGS(&owner)));
+    REQUIRE(owner->EnumCompositions(&items));
+    ULONG count = 0;
+    if (items->Next(1, &item, &count) != S_FALSE || count != 0)
+        throw std::runtime_error("Composition still active");
 }
 
 static std::string utf8(const std::wstring& value) {
@@ -194,18 +216,36 @@ static void test(const wchar_t* path) {
     ComPtr<ITfLangBarItemMgr> bar;
     REQUIRE(tm.As(&bar));
     checkMenu(bar.Get());
-    auto key = [&](WPARAM code) {
+    auto accepts = [&](WPARAM code, LPARAM lp) {
         BOOL eaten = FALSE;
-        LPARAM lp = 1 | (MapVirtualKeyW(static_cast<UINT>(code), MAPVK_VK_TO_VSC) << 16);
         REQUIRE(installed ? keyboardManager->TestKeyDown(code, lp, &eaten) :
                             host.keys->OnTestKeyDown(ctx.Get(), code, lp, &eaten));
-        if (!eaten) { std::cerr << "test rejected " << code << std::endl; throw std::runtime_error("test key"); }
+        return eaten != FALSE;
+    };
+    auto key = [&](WPARAM code, LPARAM extra = 0) {
+        BOOL eaten = FALSE;
+        LPARAM lp = 1 | extra;
+        if (!(extra & 0xff0000)) lp |= MapVirtualKeyW(static_cast<UINT>(code), MAPVK_VK_TO_VSC) << 16;
+        if (!accepts(code, lp)) { std::cerr << "test rejected " << code << std::endl; throw std::runtime_error("test key"); }
         REQUIRE(installed ? keyboardManager->KeyDown(code, lp, &eaten) :
                             host.keys->OnKeyDown(ctx.Get(), code, lp, &eaten));
         if (!eaten) { std::cerr << "key rejected " << code << std::endl; throw std::runtime_error("key"); }
     };
     auto type = [&](std::string_view keys) { for (char c : keys) key(static_cast<WPARAM>(c)); };
     if (installed && GetForegroundWindow() != window) throw std::runtime_error("Test window lost focus");
+    key(VK_IME_ON);
+    type("TSU");
+    expect(ctx.Get(), owner, L"つ");
+    key(VK_BACK);
+    expect(ctx.Get(), owner, L"");
+    expectCommitted(ctx.Get());
+    type("TOUKYOU");
+    expect(ctx.Get(), owner, L"東京");
+    key(VK_BACK);
+    expect(ctx.Get(), owner, L"東");
+    key(VK_BACK);
+    expect(ctx.Get(), owner, L"");
+    std::cout << "PASS: Backspace removes displayed kana and kanji" << std::endl;
     type("HASHI");
     expect(ctx.Get(), owner, L"橋");
     type("WOTSUKATTESOBAWOTABETA");
@@ -231,6 +271,60 @@ static void test(const wchar_t* path) {
     type("COM");
     expect(ctx.Get(), owner, L"箸を使ってそばを食べた今日はいい天気です。箸github.com");
     key(VK_RETURN);
+    const auto before = text(ctx.Get(), owner);
+    auto english = [&]() {
+        expectCommitted(ctx.Get());
+        const int direct[] = {'A', '1', VK_SPACE, VK_OEM_PERIOD, VK_BACK, VK_RETURN, VK_ESCAPE};
+        for (int vk : direct)
+            if (accepts(vk, 1)) throw std::runtime_error("Intercepted English input");
+    };
+    type("HASHI");
+    expect(ctx.Get(), owner, before + L"橋");
+    key(VK_SPACE);
+    key(VK_DBE_SBCSCHAR);
+    key(VK_DBE_SBCSCHAR, 1L << 30); // holding the key must not toggle back
+    english();
+    expect(ctx.Get(), owner, before + L"箸");
+    TestEdit write(ctx.Get(), L"Hello World! 2.0");
+    HRESULT written;
+    REQUIRE(ctx->RequestEditSession(owner, &write, TF_ES_READWRITE | TF_ES_SYNC, &written));
+    REQUIRE(written);
+    key(VK_DBE_DBCSCHAR);
+    type("TSU");
+    const auto mixed = before + L"箸Hello World! 2.0つ";
+    expect(ctx.Get(), owner, mixed);
+    key(VK_NONCONVERT);
+    english();
+    key(VK_CONVERT);
+    type("N");
+    key(VK_IME_OFF);
+    english();
+    expect(ctx.Get(), owner, mixed + L"ん");
+    key(VK_IME_ON);
+    keyboard[VK_MENU] = 0x80;
+    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Alt down");
+    key(VK_OEM_3, (1L << 29) | (0x29 << 16));
+    keyboard[VK_MENU] = 0;
+    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Alt up");
+    english();
+    key(VK_DBE_HIRAGANA);
+    type("TSU");
+    // An app can close the IME via TSF without delivering a toggle key.
+    ComPtr<ITfCompartmentMgr> scopes;
+    ComPtr<ITfCompartment> state;
+    REQUIRE(tm.As(&scopes));
+    REQUIRE(scopes->GetCompartment(GUID_COMPARTMENT_KEYBOARD_OPENCLOSE, &state));
+    VARIANT mode{};
+    mode.vt = VT_I4;
+    mode.lVal = 0;
+    REQUIRE(state->SetValue(owner, &mode));
+    english();
+    mode.lVal = 1;
+    REQUIRE(state->SetValue(owner, &mode));
+    type("TSU");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, mixed + L"んつ");
+    std::cout << "PASS: Japanese commit, English passthrough, resume and external IME switch" << std::endl;
     if (tip) {
         REQUIRE(tip->Deactivate());
         ComPtr<ITfLangBarItem> item;
