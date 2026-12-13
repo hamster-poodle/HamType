@@ -60,6 +60,41 @@ internal static class Setup
             StringComparison.OrdinalIgnoreCase);
     }
 
+    static void RetireProfile(string profile, bool migrate)
+    {
+        InstallLayoutOrTip(profile, UninstallProfile);
+        if (!Listed(profile)) return;
+
+        // Windows 11 can keep an orphan in the user's language list after the
+        // machine-wide COM class is gone. Use the inbox International module
+        // as the installing user, preserving every other IME and its order.
+        var start = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            ArgumentList = { "-NoProfile", "-NonInteractive", "-Command", $$"""
+                $ErrorActionPreference = 'Stop'
+                Import-Module (Join-Path $PSHOME 'Modules\International\International.psd1')
+                $old = '{{profile[2..]}}'
+                $new = '{{(migrate ? Profile[2..] : "")}}'
+                $languages = Get-WinUserLanguageList
+                foreach ($language in $languages) {
+                    $tips = $language.InputMethodTips
+                    if (!$tips.Contains($old)) { continue }
+                    if ($new) {
+                        if (!$tips.Remove($new)) { exit 1 }
+                        $tips[$tips.IndexOf($old)] = $new
+                    } else { [void]$tips.Remove($old) }
+                    Set-WinUserLanguageList -LanguageList $languages -Force
+                    break
+                }
+                """ }
+        };
+        using var process = Process.Start(start)!;
+        process.WaitForExit();
+        if (process.ExitCode != 0 || Listed(profile) || (migrate && !Listed(Profile)))
+            throw new InvalidOperationException("Windows の日本語キーボード一覧を更新できませんでした。");
+    }
+
     static string? InstalledHost()
     {
         string? found = null;
@@ -302,8 +337,8 @@ internal static class Setup
             if (process.ExitCode != 0) return process.ExitCode;
             if (enable && !InstallLayoutOrTip(Profile, keepDefault ? DefaultProfile : 0))
                 throw new InvalidOperationException("登録済みです。Windows の日本語キーボードに HamType を追加してください。");
-            if (previous == Legacy || Listed(LegacyProfile)) InstallLayoutOrTip(LegacyProfile, UninstallProfile);
-            if (!add && previous == Host) InstallLayoutOrTip(Profile, UninstallProfile);
+            if (previous == Legacy || Listed(LegacyProfile)) RetireProfile(LegacyProfile, add);
+            if (!add && previous == Host) RetireProfile(Profile, false);
             StartMenu(add);
             string status = !add ? "HamType の登録を解除しました。" : previous == Legacy
                 ? "Win + Space で HamType を選び直してください。"
