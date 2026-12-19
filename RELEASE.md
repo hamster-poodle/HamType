@@ -1,16 +1,18 @@
-# HamType 0.1.0 Preview 11
+# HamType 0.1.0 Preview 12
 
-- **最後の1文字を打ち直す**：「今日は天気」の変換中に Backspace を1回押すと「今日はてん」に戻ります。そのまま `shi` と打てば「今日は天使」に変わります。
-- **「単位」と「単に」**：`tanni` で両方が候補になります。続けて入力すると文脈に応じて選び直します。
+- **音声入力とキーボード入力で候補の操作を共通化**しました。← で最後の語、→ で最初の語を選び、Space や ↑ ↓ で表記を変えます。
+- セット版のKoeType Beta 9では、Copilotキーで録音し、もう一度押すと入力欄に文が入ります。Enterを押さずに続きを打てます。Windowsから入力範囲を確認できる欄では、直後に再変換できます。
 
-**[音声入力も使えるセット版（HamType ＋ KoeType）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.11/HamType-KoeType-Windows-x64.zip)**：展開したフォルダの `KoeType.exe` を起動すると、Copilotキーで録音を開始・終了できます。キーは設定で変更できます。音声入力だけなら `Install.cmd` は不要です。
+**[音声入力も使えるセット版（HamType ＋ KoeType）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.12/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.12/HamType-KoeType-Windows-x64.zip.sha256)
+
+音声入力は展開したフォルダの `KoeType.exe` で使えます。録音キーは設定で変更できます。音声入力だけなら `Install.cmd` は不要です。
 
 **いつものアプリを開いたまま、HamTypeを更新できます。** 新版のZIPを別のフォルダに展開し、初回と同じ **`Install.cmd`** を実行してください。アンインストールは不要で、辞書と設定も引き継ぎます。
 
 - **Preview 8以前から更新するとき**は、先に入力中の文を確定します。更新後、使いたいアプリで **Win + Space → HamType** を選び直してください。
 - **Preview 9から先の更新**では、候補を選んでいる途中でも、その文を確定または取り消した後、次の入力から自動で新版に切り替わります。英数モードなら英数のままです。
 
-**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.11/HamType-0.1.0-preview.11-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.11/HamType-0.1.0-preview.11-Windows-x64.zip.sha256)
+**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.12/HamType-0.1.0-preview.12-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.12/HamType-0.1.0-preview.12-Windows-x64.zip.sha256)
 
 Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 10を同梱しています。未署名のプレビュー版のため、Windowsが警告を表示することがあります。`Source code` は開発用です。
 
@@ -26,4 +28,4 @@ Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 1
 
 **削除**は別の入力方式に切り替えてから `Uninstall.cmd` を実行します。設定と辞書は残ります。
 
-[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.11/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.11/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)
+[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.12/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.12/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)

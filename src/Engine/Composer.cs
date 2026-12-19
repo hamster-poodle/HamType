@@ -35,7 +35,6 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         public bool Entered;
         public char Override;
         int selected = -1, targetEnd;
-        bool multiple;
         Part? target;
         readonly Queue<(char Key, string Kana)> requests = new();
         bool continuing;
@@ -220,13 +219,6 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             selected = -1;
         }
 
-        (int First, bool Multiple) Targets()
-        {
-            var parts = Last.Parts;
-            int first = Array.FindIndex(parts, p => p.Selectable);
-            return (first, first >= 0 && Array.FindIndex(parts, first + 1, p => p.Selectable) >= 0);
-        }
-
         public (Part? Choice, int Start, int Length) Choice(int prefix)
         {
             if (continuing || Last.Kana != Reading.Kana || Override != 0) return default;
@@ -234,7 +226,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             {
                 // Before selection, one-click buttons require an unambiguous target.
                 if (Choosing) return default;
-                var (first, many) = Targets();
+                var (first, many) = ConversionNavigation.Targets(Last.Parts, static p => p.Selectable);
                 if (many || first < 0 || Last.Parts[first].Forms.Length < 2) return default;
                 // The shortcut buttons address the same rows as the full menu.
                 var word = Last.Parts[first];
@@ -247,8 +239,8 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
 
         void Pick(int delta)
         {
-            int count = target!.Forms.Length;
-            int pick = (target.Pick + delta % count + count) % count;
+            int pick = ConversionNavigation.Cycle(target!.Pick, target.Forms.Length, delta);
+            if (pick < 0) return;
             // Keep the displayed spelling from before the first choice, including
             // an AI decision. Reopening a clause must not promote a preview.
             target = target with { Pick = pick, BeforeChoice = target.BeforeChoice ?? target.Value };
@@ -266,40 +258,31 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 if (target != null && index < target.Forms.Length) Pick(index - target.Pick);
                 return;
             }
-            if (key is Left or Right)
+            if (Override != 0 && key is Left or Right) return;
+            var action = key switch
             {
-                if (Override != 0) return;
-                if (target != null && !multiple) { Pick(key == Left ? -1 : 1); return; }
-                // Enter from the caret at the end: Left wraps to the last
-                // selectable clause, Right opens the first without skipping it.
-                if (key == Left) key = PreviousClause;
-                else if (target != null) key = NextClause;
-            }
-            int delta = key == Previous ? -1 : key == ' ' ? 1 : 0;
-            if (target != null && delta != 0)
+                Left => ConversionKey.Left,
+                Right => ConversionKey.Right,
+                NextClause => ConversionKey.NextClause,
+                PreviousClause => ConversionKey.PreviousClause,
+                ' ' => ConversionKey.Space,
+                Previous => ConversionKey.PreviousCandidate,
+                _ => throw new ArgumentOutOfRangeException(nameof(key))
+            };
+            var (next, delta) = ConversionNavigation.Move(Last.Parts, selected, action, static p => p.Selectable);
+            if (next < 0)
             {
-                Pick(delta);
+                if (key is ' ' or Previous)
+                    Override = Override switch { Hiragana => Katakana, Katakana => '\0', _ => Hiragana };
                 return;
             }
-            var parts = Last.Parts;
-            if (selected < 0)
+            if (target != null && next == selected)
             {
-                (selected, multiple) = Targets();
-                if (selected < 0)
-                {
-                    if (delta != 0)
-                        Override = Override switch { Hiragana => Katakana, Katakana => '\0', _ => Hiragana };
-                    return;
-                }
-                // First Space in a sentence selects without changing any spelling.
-                if (multiple) delta = 0;
-            }
-            if (key is NextClause or PreviousClause)
-            {
-                int direction = key == NextClause ? 1 : -1;
-                do { selected = (selected + direction + parts.Length) % parts.Length; } while (!parts[selected].Selectable);
+                if (delta != 0) Pick(delta);
+                return;
             }
             Override = '\0';
+            selected = next;
             target = Last.Clause(selected, out targetEnd);
             // A learned pair must not hide the rest of the Windows list, even
             // for names and inflected words. Full lists and literal keys need no lookup.
