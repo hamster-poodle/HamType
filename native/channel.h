@@ -1,17 +1,46 @@
 #pragma once
 #include "common.h"
 #include <algorithm>
+#include <memory>
 
 // Each composition gets its own message pipe. Check the server image before sending a key.
 class Channel {
     HANDLE pipe = INVALID_HANDLE_VALUE;
-    std::wstring name, engine, startup, owner, instance;
-    ULONGLONG launched = 0;
+    HANDLE starting = nullptr;
+    std::wstring name, engine, owner, instance;
+    std::wstring queued, committed;
 
-    // A cold broker can still be starting when Space and the first arrow arrive.
-    // Keep those keys in order without inserting command bytes into the document.
-    static bool choice(wchar_t key) {
-        return key == L' ' || key == L'\t' || (key >= 4 && key <= 7);
+    // The pipe, both buffers and OVERLAPPED outlive the TSF edit lock. Only
+    // unsent keys can enter the next message (the broker reads 512 bytes).
+    struct Transfer {
+        HANDLE done = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        OVERLAPPED op{};
+        bool active = false;
+        wchar_t keys[256], response[16384];
+        ~Transfer() { if (done) CloseHandle(done); }
+
+        bool start(HANDLE pipe, std::wstring& queue) {
+            if (!done) return false;
+            auto count = std::min(queue.size(), std::size(keys));
+            queue.copy(keys, count);
+            queue.erase(0, count);
+            op = {};
+            op.hEvent = done;
+            DWORD bytes;
+            active = TransactNamedPipe(pipe, keys, static_cast<DWORD>(count * sizeof(wchar_t)),
+                                       response, sizeof response, &bytes, &op) || GetLastError() == ERROR_IO_PENDING;
+            return active;
+        }
+        bool acknowledging() const { return active && (keys[0] == L'\x0e' || keys[0] == L'\x0f'); }
+    };
+    std::unique_ptr<Transfer> io;
+
+    bool running() const {
+        if (starting && WaitForSingleObject(starting, 0) == WAIT_TIMEOUT) return true;
+        HANDLE existing = OpenMutexW(SYNCHRONIZE, FALSE, owner.c_str());
+        if (!existing) return false;
+        CloseHandle(existing);
+        return true;
     }
 
     bool ensureConnected() {
@@ -29,8 +58,12 @@ class Channel {
             && _wcsicmp(image, engine.c_str()) == 0;
         if (process) CloseHandle(process);
         DWORD mode = PIPE_READMODE_MESSAGE;
-        if (known && SetNamedPipeHandleState(pipe, &mode, nullptr, nullptr)) return true;
+        if (known && SetNamedPipeHandleState(pipe, &mode, nullptr, nullptr)) {
+            if (starting) { CloseHandle(starting); starting = nullptr; }
+            return true;
+        }
         close();
+        SetLastError(ERROR_ACCESS_DENIED);
         return false;
     }
 
@@ -46,83 +79,76 @@ public:
         name = L"\\\\.\\pipe\\" + endpoint;
         owner = L"Local\\" + endpoint;
     }
-    ~Channel() { close(); }
+    ~Channel() {
+        close();
+        if (starting) CloseHandle(starting);
+    }
     void close() {
-        startup.clear();
+        if (io && io->active) {
+            // Discarding this composition is the only cancellation boundary.
+            // Drain completion before freeing the storage, even if cancel raced it.
+            DWORD bytes;
+            CancelIoEx(pipe, &io->op);
+            GetOverlappedResult(pipe, &io->op, &bytes, TRUE);
+        }
+        io.reset();
+        queued.clear();
+        committed.clear();
         if (pipe != INVALID_HANDLE_VALUE) CloseHandle(pipe);
         pipe = INVALID_HANDLE_VALUE;
     }
 
-    void warm() {
-        if (pipe != INVALID_HANDLE_VALUE || WaitNamedPipeW(name.c_str(), 1)) return;
-        if (launched && GetTickCount64() - launched < 3000) return;
-        launched = GetTickCount64();
-        if (HANDLE existing = OpenMutexW(SYNCHRONIZE, FALSE, owner.c_str())) {
-            CloseHandle(existing);
-            return;
-        }
+    bool warm(bool launch = true) {
+        // A slow process may not even have created its mutex yet. Never
+        // launch a second copy or expire its input based on elapsed time.
+        if (pipe != INVALID_HANDLE_VALUE || WaitNamedPipeW(name.c_str(), NMPWAIT_NOWAIT) || running()) return true;
+        if (!launch) return false;
+        if (starting) { CloseHandle(starting); starting = nullptr; }
         STARTUPINFOW start{sizeof(start)};
         PROCESS_INFORMATION info{};
         std::wstring command = L"\"" + engine + L"\" --engine " + instance + L" v3";
         if (CreateProcessW(engine.c_str(), command.data(), nullptr, nullptr, FALSE,
                 CREATE_NO_WINDOW, nullptr, directory().c_str(), &start, &info)) {
             CloseHandle(info.hThread);
-            CloseHandle(info.hProcess);
+            starting = info.hProcess;
+            return true;
         }
+        return false;
     }
 
     struct Reply {
-        bool pending = false, choosing = false;
+        bool waiting = false; // No new broker frame yet; keep the current display.
+        bool pending = false, choosing = false, submitted = false;
+        bool corrected = false, liveCorrected = false;
         LONG start = 0, length = 0;
         std::wstring committed, live;
         int selected = 0;
         std::vector<std::wstring> options;
     };
 
-    bool step(wchar_t key, Reply& result) {
-        if (!ensureConnected()) {
-            const auto error = GetLastError();
-            if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PIPE_BUSY) return false;
-            if (!startup.empty() && GetTickCount64() - launched > 3000) return false;
-            warm();
-            if (key == L'\b' && !startup.empty()) {
-                while (!startup.empty() && choice(startup.back())) startup.pop_back();
-                if (!startup.empty()) startup.pop_back();
-            }
-            else if (key == L'\x1b') startup.clear();
-            else if ((choice(key) || (key >= L'!' && key <= L'~')) && startup.size() < 254) startup += key;
-            else if (key && key != L'\r') return false;
-            for (auto c : startup) if (!choice(c)) result.live += c;
-            if (key == L'\r') { result.committed.swap(result.live); startup.clear(); }
-            result.choosing = !startup.empty() && choice(startup.back());
-            result.pending = !startup.empty();
-            return true;
-        }
+    static bool choice(wchar_t key) {
+        return key == L' ' || key == L'\t' || (key >= 4 && key <= 7) ||
+            (key >= 0x100 && key <= 0x13f);
+    }
+    bool waiting() const { return !queued.empty() || (io && io->active); }
+    bool hasCommit() const { return !committed.empty(); }
+    bool ready() const {
+        if (pipe == INVALID_HANDLE_VALUE) return WaitNamedPipeW(name.c_str(), NMPWAIT_NOWAIT) || !running();
+        return !io || !io->active || WaitForSingleObject(io->done, 0) != WAIT_TIMEOUT;
+    }
+
+private:
+    bool decode(DWORD bytes, Reply& result) {
         // v3: flags, commit length, target start/length, live length, selection,
         // then the two texts and length-prefixed candidates. All units are UTF-16.
-        wchar_t response[16384];
-        DWORD bytes = 0;
-        OVERLAPPED op{};
-        op.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
-        if (!op.hEvent) return false;
-        if (key || startup.empty()) startup += key;
-        BOOL ok = TransactNamedPipe(pipe, startup.data(), static_cast<DWORD>(startup.size() * sizeof(wchar_t)),
-                                    response, sizeof response, &bytes, &op);
-        if (!ok && GetLastError() == ERROR_IO_PENDING) {
-            // The first transaction can include Space buffered before the broker was ready.
-            DWORD limit = std::any_of(startup.begin(), startup.end(),
-                [](wchar_t c) { return choice(c) || c == L'\r'; }) ? 170 : 65;
-            if (WaitForSingleObject(op.hEvent, limit) != WAIT_OBJECT_0) CancelIoEx(pipe, &op);
-            ok = GetOverlappedResult(pipe, &op, &bytes, TRUE);
-        }
-        CloseHandle(op.hEvent);
-        startup.clear();
-        if (!ok || bytes < 12 || bytes % 2 || 6u + response[1] + response[4] > bytes / 2 ||
-            response[2] + response[3] > response[4]) {
-            close(); return false;
-        }
+        const auto& response = io->response;
+        if (bytes < 12 || bytes % 2 || 6u + response[1] + response[4] > bytes / 2 ||
+            response[2] + response[3] > response[4]) return false;
         result.pending = (response[0] & 1) != 0;
         result.choosing = (response[0] & 2) != 0;
+        result.corrected = (response[0] & 4) != 0;
+        result.liveCorrected = (response[0] & 8) != 0;
+        result.submitted = (response[0] & 16) != 0;
         result.start = response[2];
         result.length = response[3];
         result.selected = response[5];
@@ -136,5 +162,56 @@ public:
         }
         return result.options.empty() || (result.choosing && result.length &&
             static_cast<size_t>(result.selected) < result.options.size());
+    }
+
+public:
+    bool step(wchar_t key, Reply& result, bool converting = false) {
+        if (!ensureConnected()) {
+            const auto error = GetLastError();
+            if (error != ERROR_PIPE_BUSY && (error != ERROR_FILE_NOT_FOUND || !warm(queued.empty())))
+                return false;
+            if (key == L'\b') {
+                while (!queued.empty() && choice(queued.back())) queued.pop_back();
+                if (!queued.empty()) queued.pop_back();
+            } else if (key) queued += key;
+            result.waiting = !queued.empty();
+            return true;
+        }
+        if (!io) io = std::make_unique<Transfer>();
+        // An explicit first conversion of a still-scoring sentence and
+        // Enter have their own Composer budgets. Navigation and typing get
+        // just one frame; a timer or a key behind a slow call never waits.
+        DWORD wait = 0;
+        if (key && key != L'\x1b' && !waiting()) wait = key == L'\r' || key == L'\f' ? 260 : converting ? 120 : 15;
+        // A timer resumes the outstanding request. Only send Poll when the
+        // broker has replied Pending, never to retry a key or an acknowledgement.
+        if (key || !waiting() || (queued.empty() && io->acknowledging())) queued += key;
+        for (;;) {
+            if (!io->active && !io->start(pipe, queued)) return false;
+            if (WaitForSingleObject(io->done, wait) == WAIT_TIMEOUT) {
+                result.waiting = true;
+                return true;
+            }
+            DWORD bytes;
+            if (!GetOverlappedResult(pipe, &io->op, &bytes, FALSE)) return false;
+            io->active = false;
+            if (!decode(bytes, result)) return false;
+            if (queued.empty()) {
+                result.committed.insert(0, committed);
+                committed.clear();
+                return true;
+            }
+            // Don't paint an old live frame over newer typing. Keep any
+            // sealed prefix until all preceding input has its reply.
+            committed += result.committed;
+            result = {};
+            wait = 0;
+        }
+    }
+
+    // Only acknowledge text the host actually accepted. No disk I/O in this round trip.
+    void confirm(bool includeLive = false) {
+        Reply unused;
+        if (pipe != INVALID_HANDLE_VALUE && !waiting()) step(includeLive ? L'\x0f' : L'\x0e', unused);
     }
 };

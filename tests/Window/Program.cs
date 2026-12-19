@@ -114,7 +114,9 @@ static class TestWindow
         {
             CheckUpdate(temp.FullName, Path.GetFullPath(Path.Combine(args[0], "..", "HamTypeHost.dll")));
             if (args.Length > 1) LiveUpdate.Check(Path.GetFullPath(Path.Combine(args[0], "..")), args[1]);
-            var words = new WordBook(Path.Combine(temp.FullName,"local.json"));
+            var wordFile = Path.Combine(temp.FullName,"local.json");
+            WordBook.Save(wordFile, WordBook.Examples);
+            var words = new WordBook(wordFile);
             using var converter = new Converter(words, Path.GetFullPath(args[0]));
             var window = new MainWindow(converter) { ShowActivated = false, ShowInTaskbar = false };
             var editor = (TextBox)window.FindName("Pad");
@@ -140,12 +142,12 @@ static class TestWindow
                         }
                     }
                 }
-                void KeyDown(Key key)
+                void KeyDown(Key key, bool handled = true)
                 {
                     var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(editor), 0, key)
                         { RoutedEvent = Keyboard.PreviewKeyDownEvent };
                     editor.RaiseEvent(input);
-                    if (!input.Handled) throw new Exception($"Unhandled {key}");
+                    if (input.Handled != handled) throw new Exception($"Unexpected handling of {key}");
                 }
                 void Switch(int vk, bool alt = false)
                 {
@@ -184,6 +186,11 @@ static class TestWindow
                     await Expect("橋Hello World! 2.0つx");
                     editor.Clear();
                     Console.WriteLine("PASS: WPF Backspace, commit on switch, direct English and resume");
+                    KeyDown(Key.Left, handled: false);
+                    Type("123");
+                    KeyDown(Key.Right, handled: false);
+                    await Expect("123");
+                    editor.Clear();
                     Type("aoi");
                     await Expect("青い");
                     if (popup.IsOpen) throw new Exception("Unrequested popup");
@@ -196,7 +203,15 @@ static class TestWindow
                             editor.SelectedText != value)
                             throw new Exception($"Expected {value} selected in the candidate list and document");
                     }
+                    static void KanaFirst(StackPanel list, string hiragana, string katakana)
+                    {
+                        var rows = list.Children.OfType<Button>().Select(AutomationProperties.GetName).ToArray();
+                        if (rows.Length < 2 || rows[0] != hiragana || rows[1] != katakana ||
+                            rows.Length != rows.Distinct().Count())
+                            throw new Exception("Wrong candidate rows: " + string.Join(" / ", rows));
+                    }
                     Selected("葵");
+                    KanaFirst(choices, "あおい", "アオイ");
                     KeyDown(Key.Up);
                     Selected("青い");
                     KeyDown(Key.Left);
@@ -224,14 +239,25 @@ static class TestWindow
                     editor.Select(1, 0);
                     Type("aoisantorenrakushiyou");
                     await Expect("前青井さんと連絡しよう後");
-                    KeyDown(Key.Space);
+                    KeyDown(Key.Left);
+                    Target("しよう", 8, "仕様");
+                    KanaFirst(choices, "しよう", "シヨウ");
+                    KeyDown(Key.Escape);
+                    await Expect("前後");
+                    Type("aoisantorenrakushiyou");
+                    await Expect("前青井さんと連絡しよう後");
+                    KeyDown(Key.Right);
                     Target("青井", 1, "葵");
+                    KanaFirst(choices, "あおい", "アオイ");
                     var firstBounds = popup.PlacementRectangle;
                     KeyDown(Key.Left);
                     Target("しよう", 8, "仕様");
                     if (popup.PlacementRectangle.X <= firstBounds.X) throw new Exception("Candidate popup did not follow target");
                     KeyDown(Key.Down);
+                    Target("シヨウ", 8, "しよう");
+                    KeyDown(Key.Down);
                     Target("仕様", 8, "使用");
+                    KeyDown(Key.Up);
                     KeyDown(Key.Up);
                     Target("しよう", 8, "仕様");
                     KeyDown(Key.Left);
@@ -249,11 +275,57 @@ static class TestWindow
                     await Expect("前葵さんと連絡しよう後");
                     if (popup.IsOpen || editor.CaretIndex != editor.Text.Length - 1 || editor.SelectionLength != 0)
                         throw new Exception("Commit left the target selected");
+                    await converter.ConvertAsync("あおい");
+                    if (WordBook.Read(wordFile).Single(w => w.Reading == "あおい").Forms is not ["青い", "葵", "青井"])
+                        throw new Exception("Mode switch and clicked name should share one group");
                     editor.Clear();
-                    Console.WriteLine("PASS: WPF moves the highlight, changes just the name and commits before a suffix");
+                    Console.WriteLine("PASS: WPF direct arrows, moving highlight, name correction and commit before a suffix");
+                    Type("ko-dekkususugoi!");
+                    KeyDown(Key.Space);
+                    await Expect("codexすごい❗");
+                    Selected("❗");
+                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "‼️")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Selected("‼️");
+                    KeyDown(Key.Return);
+                    await Expect("codexすごい‼️");
+                    if (popup.IsOpen || editor.SelectionLength != 0 || editor.CaretIndex != editor.Text.Length)
+                        throw new Exception("Emoji selection left the popup open or caret inside a sequence");
+                    editor.Clear();
+                    Console.WriteLine("PASS: WPF exclamation conversion, click and emoji commit");
+                    Type("shindomoderu");
+                    await Expect("深度モデル");
+                    if (popup.IsOpen) throw new Exception("Automatic choice opened the candidate popup");
+                    KeyDown(Key.Space);
+                    Target("深度", 0, "震度");
+                    KanaFirst(choices, "しんど", "シンド");
+                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "震度")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    KeyDown(Key.Return);
+                    await Expect("震度モデル");
+                    await converter.ConvertAsync("しんど");
+                    if (WordBook.Read(wordFile).Single(w => w.Reading == "しんど").Forms is not ["深度", "震度"])
+                        throw new Exception("WPF did not remember the displayed AI choice and clicked correction");
+                    editor.Clear();
+                    Console.WriteLine("PASS: WPF live unregistered conversion and manual correction");
                     Type("hashi");
                     await Expect("橋");
-                    if (shortcuts.Children.Count != 3 || popup.IsOpen) throw new Exception("Missing choices");
+                    if (popup.IsOpen) throw new Exception("Unrequested popup");
+                    KanaFirst(shortcuts, "はし", "ハシ");
+                    ((Button)shortcuts.Children[1]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Expect("ハシ");
+                    Selected("ハシ");
+                    KanaFirst(choices, "はし", "ハシ");
+                    ((Button)choices.Children[0]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Expect("はし");
+                    Selected("はし");
+                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "端")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Expect("端");
+                    Selected("端");
+                    KeyDown(Key.Escape);
+                    Console.WriteLine("PASS: WPF kana-first shortcuts, popup rows and click targets");
+                    Type("hashi");
                     Type("wotsukattesobawotabeta");
                     await Expect("箸を使ってそばを食べた");
                     Type(".youchuuigowotourokusuru.");
@@ -275,6 +347,13 @@ static class TestWindow
                         var sentence = await converter.ConvertAsync("はしをつかってそばをたべた");
                         if (sentence.Ranked != enabled || !sentence.Parts.Any(p => p.Forms.Contains("箸")))
                             throw new Exception("Context switch changed manual candidates or didn't apply live");
+                        var name = await converter.ConvertAsync("こーでっくす");
+                        if (name.Text != (enabled ? "codex" : "コーデックス") ||
+                            !name.Parts.Any(p => p.Forms.Contains("codex") && p.Forms.Contains("コーデックス")))
+                            throw new Exception("Name candidates must stay available with context disabled");
+                        var current = await converter.ConvertAsync("しんどもでる");
+                        if (current.Text != (enabled ? "深度モデル" : "震度モデル"))
+                            throw new Exception("Context toggle must only change automatic Windows ranking");
                     }
                     await Toggle(false);
                     settings.Close();

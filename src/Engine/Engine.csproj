@@ -3,6 +3,6 @@
     <AssemblyName>HamType.Engine</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.0" />
+    <ProjectReference Include="../../../KoeType/spelling/Spelling.csproj" />
   </ItemGroup>
 </Project>

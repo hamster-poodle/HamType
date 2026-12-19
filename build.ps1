@@ -3,9 +3,11 @@ param(
     [string]$Assets,
     [string]$Output = 'app',
     [switch]$Test,
-    [switch]$Zip
+    [switch]$Zip,
+    [switch]$Bundle
 )
 $ErrorActionPreference = 'Stop'
+$bundleStage = $null
 Push-Location $PSScriptRoot
 try {
     $modelFiles = & ./prepare.ps1 -Assets $Assets
@@ -15,10 +17,11 @@ try {
     }
     $launcher = "$PSScriptRoot\out\package\HamType.exe"
     $publishArgs = @()
-    if ($Zip) {
+    if ($Zip -or $Bundle) {
         New-Item -Type Directory -Path (Split-Path $launcher) -Force | Out-Null
         $publishArgs += "-p:PortableLauncherPath=$launcher"
     }
+    if ($Bundle) { $publishArgs += '-p:KoeTypeBundle=true' }
     dotnet publish src/Windows/HamType.csproj -c Release -r win-x64 --self-contained true -o $base @publishArgs
     if ($LASTEXITCODE) { throw 'Publish failed' }
     $env:HAMTYPE_APP = $base
@@ -112,30 +115,59 @@ try {
         dotnet run --project tests/Check.csproj -c Release -- "$base\models"
         if ($LASTEXITCODE) { throw 'Engine test failed' }
         dotnet run --project tests/Window/Window.csproj -c Release -- "$base\models" "$PSScriptRoot\out\tsf.exe"
-        if ($LASTEXITCODE) { throw 'WPF test failed' }
-        & ./out/tsf.exe "$base\HamTypeHost.dll"
-        if ($LASTEXITCODE) { throw 'TSF test failed' }
+        if ($LASTEXITCODE) { throw 'WPF or isolated TSF test failed' }
     }
-    if ($Zip) {
-        $version = ($libraries -like 'HamType/*') -replace '^HamType/',''
-        $name = "HamType-$version-Windows-x64.zip"
-        $url = "https://github.com/hamster-poodle/HamType/releases/download/v$version/$name"
-        foreach ($doc in 'README.md','RELEASE.md') {
-            if (!(Get-Content -LiteralPath $doc -Raw).Contains($url)) { throw "Update download link in $doc to $url" }
+    if ($Zip -or $Bundle) {
+        if ($Bundle) {
+            $root = 'HamType-KoeType'
+            $name = "$root-Windows-x64.zip"
+        } else {
+            $root = 'HamType'
+            $version = ($libraries -like 'HamType/*') -replace '^HamType/',''
+            $name = "HamType-$version-Windows-x64.zip"
+            $url = "https://github.com/hamster-poodle/HamType/releases/download/v$version/$name"
+            foreach ($doc in 'README.md','RELEASE.md') {
+                if (!(Get-Content -LiteralPath $doc -Raw).Contains($url)) { throw "Update download link in $doc to $url" }
+            }
         }
         $entries = [ordered]@{
-            'HamType/HamType.exe' = $launcher
-            'HamType/Install.cmd' = "$PSScriptRoot\install\Install.cmd"
-            'HamType/Uninstall.cmd' = "$PSScriptRoot\install\Uninstall.cmd"
-            'HamType/はじめに.txt' = "$PSScriptRoot\install\はじめに.txt"
-            'HamType/app/HamType.files' = "$base\HamType.files"
+            "$root/HamType.exe" = $launcher
+            "$root/Install.cmd" = "$PSScriptRoot\install\Install.cmd"
+            "$root/Uninstall.cmd" = "$PSScriptRoot\install\Uninstall.cmd"
+            "$root/はじめに.txt" = "$PSScriptRoot\install\はじめに.txt"
+            "$root/app/HamType.files" = "$base\HamType.files"
         }
         $hashes = @{}
         foreach ($entry in $entries.Keys) { $hashes[$entry] = (Get-FileHash -LiteralPath $entries[$entry]).Hash }
         foreach ($line in $manifest) {
-            $entry = 'HamType/app/' + $line.Substring(66).Replace('\','/')
+            $entry = "$root/app/" + $line.Substring(66).Replace('\','/')
             $entries.Add($entry, (Join-Path $base $line.Substring(66)))
             $hashes[$entry] = $line.Substring(0,64)
+        }
+        if ($Bundle) {
+            # Only files from the HamType manifest are installed with the IME.
+            # The two portable apps share identical DLLs and a single mmBERT.
+            $bundleStage = "$PSScriptRoot\out\KoeType-$([guid]::NewGuid())"
+            & "$PSScriptRoot\..\KoeType\build.ps1" -BundleDirectory $bundleStage
+            foreach ($file in Get-ChildItem -LiteralPath $bundleStage -Recurse -File) {
+                $path = [IO.Path]::GetRelativePath($bundleStage, $file.FullName).Replace('\','/')
+                if ($path -eq 'app/KoeType.exe') { continue }
+                if ($path -match '^app/(README\.md|GUIDE\.md|THIRD_PARTY\.md|LICENSE|docs/)') {
+                    $path = 'KoeType/' + $path.Substring(4)
+                }
+                $entry = "$root/$path"
+                $hash = (Get-FileHash -LiteralPath $file.FullName).Hash
+                if ($entries.Contains($entry)) {
+                    if ($hashes[$entry] -ne $hash) { throw "Incompatible bundle file: $entry" }
+                    continue
+                }
+                $entries.Add($entry, $file.FullName)
+                $hashes[$entry] = $hash
+            }
+            foreach ($required in 'KoeType.exe','app/KoeType.dll','app/Hamster.Spelling.dll','app/models/kana.bin',
+                    'app/models/mmbert.onnx','app/models/mmbert.bpe','app/licenses/mmBERT-MIT.txt','app/native/transcribe.dll') {
+                if (!$entries.Contains("$root/$required")) { throw "Missing bundle file: $required" }
+            }
         }
         $archive = Join-Path $PSScriptRoot $name
         $tmp = "$PSScriptRoot\out\$([guid]::NewGuid()).zip"
@@ -160,8 +192,10 @@ try {
         } finally { $reader.Dispose() }
         [IO.File]::Move($tmp, $archive, $true)
         "$((Get-FileHash $archive).Hash)  $name" | Set-Content "$archive.sha256" -Encoding ascii
+        Write-Host $archive
     }
 } finally {
+    if ($bundleStage -and (Test-Path -LiteralPath $bundleStage)) { Remove-Item -LiteralPath $bundleStage -Recurse -Force }
     Remove-Item Env:HAMTYPE_APP -ErrorAction SilentlyContinue
     Pop-Location
 }

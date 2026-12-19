@@ -1,15 +1,29 @@
 param([string]$Assets)
 $ErrorActionPreference = 'Stop'
 $dest = "$PSScriptRoot\deps"
-$files = @{
-    'models\mmbert.onnx' = '4B1A314180B1077DE39B0823B5557A1EA0F284C8EAA5D762D53036ADE17F08FE'
-    'models\mmbert.bpe' = '5D1C4CD3E6AF9E25397C394DB2D8349F7BD80FD3BC0B5D76FACA1F375F7B0D99'
-    'licenses\mmBERT-MIT.txt' = '6ECE9B1D32C0963E36AC7CE8615285D3130F8ACE2E596D4EE6FA3E74257103A6'
+$koe = "$PSScriptRoot\..\KoeType"
+$files = @{}
+$models = Get-Content -Raw -LiteralPath "$koe\spelling\assets.json" | ConvertFrom-Json -AsHashtable
+foreach ($name in $models.Keys) { $files["models\$name"] = $models[$name] }
+$license = Import-Csv -LiteralPath "$koe\models.csv" | Where-Object path -eq 'licenses/mmBERT-MIT.txt'
+$files['licenses\mmBERT-MIT.txt'] = $license.sha256
+if (!$Assets) {
+    foreach ($relative in $files.Keys) {
+        $file = Join-Path $dest $relative
+        $existing = "$koe\app\$relative"
+        if (!(Test-Path -LiteralPath $file) -and (Test-Path -LiteralPath $existing) -and
+                (Get-FileHash -LiteralPath $existing).Hash -eq $files[$relative]) {
+            New-Item -Type Directory (Split-Path $file) -Force | Out-Null
+            New-Item -ItemType HardLink -Path $file -Target $existing | Out-Null
+        }
+    }
 }
 if ($Assets) {
     $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path $Assets).Path)
     try {
-        $prefix = if ($zip.GetEntry('HamType/app/models/mmbert.onnx')) { 'HamType/app/' } else { '' }
+        $prefix = if ($zip.GetEntry('HamType/app/models/mmbert.onnx')) { 'HamType/app/' }
+            elseif ($zip.GetEntry('HamType-KoeType/app/models/mmbert.onnx')) { 'HamType-KoeType/app/' }
+            else { '' }
         foreach ($relative in $files.Keys) {
             $file = Join-Path $dest $relative
             New-Item -Type Directory (Split-Path $file) -Force | Out-Null

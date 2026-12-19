@@ -287,7 +287,7 @@ internal static class Setup
                 if (Hash(dest) != hash) throw new InvalidDataException(name);
             }
             string input = PrepareInput(staging);
-            foreach (string relative in new[] { "HamType.exe", "HamType.dll", "HamType.Engine.dll", "HamType.ico",
+            foreach (string relative in new[] { "HamType.exe", "HamType.dll", "HamType.Engine.dll", "Hamster.Spelling.dll", "HamType.ico",
                          Host, @"models\mmbert.onnx", @"models\mmbert.bpe" })
                 if (!File.Exists(Path.Combine(staging, relative))) throw new FileNotFoundException(relative);
             CheckExports(Path.Combine(staging, Host), "DllGetClassObject", "DllRegisterServer", "DllUnregisterServer");

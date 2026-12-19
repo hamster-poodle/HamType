@@ -16,7 +16,7 @@ HamType本体は [MIT License](LICENSE) です。以下のパスは配布ZIPの 
 
 ## [C#/WinRT](https://github.com/microsoft/CsWinRT) と [KoeType](https://github.com/hamster-poodle/KoeType)
 
-KoeTypeは表記判定の参考実装・モデル変換元とダウンロードボタンの原案です。
+KoeTypeと共通の `Hamster.Spelling.dll` で表記判定と辞書管理を行います。モデル変換元とダウンロードボタンの原案もKoeTypeです。
 
 MIT License
 

@@ -7,7 +7,7 @@
 // Let the text host keep keyboard focus, including during a pointer selection.
 class CandidateList {
     HWND window = nullptr, list = nullptr, receiver = nullptr;
-    HFONT font = nullptr, counterFont = nullptr;
+    HFONT font = nullptr, counterFont = nullptr, symbolFont = nullptr;
     int dpi = 96, row = 0, width = 0, height = 0, selected = -1, clicked = -1;
     std::vector<std::wstring> items;
 
@@ -46,8 +46,14 @@ class CandidateList {
             DrawTextW(dc, count, -1, &rect, format | DT_RIGHT);
             rect.right -= px(56);
         }
-        SelectObject(dc, font);
-        DrawTextW(dc, items[item.itemID].c_str(), -1, &rect, format | DT_END_ELLIPSIS);
+        const auto& text = items[item.itemID];
+        // GDI doesn't render color emoji. Use the matching symbol glyph for
+        // the preview only; keep the full emoji sequence in the list box.
+        bool red = text == L"❗" || text == L"‼️" || text == L"⁉️";
+        bool symbol = red || text == L"❕";
+        if (red) SetTextColor(dc, active ? RGB(255,105,100) : RGB(213,46,46));
+        SelectObject(dc, symbol ? symbolFont : font);
+        DrawTextW(dc, text.c_str(), symbol ? 1 : -1, &rect, format | DT_END_ELLIPSIS);
         RestoreDC(dc, state);
     }
 
@@ -112,8 +118,10 @@ class CandidateList {
         row = px(34);
         if (font) DeleteObject(font);
         if (counterFont) DeleteObject(counterFont);
+        if (symbolFont) DeleteObject(symbolFont);
         font = makeFont(17, L"Yu Gothic UI");
         counterFont = makeFont(12, L"Segoe UI");
+        symbolFont = makeFont(19, L"Segoe UI Symbol");
         SendMessageW(list, LB_RESETCONTENT, 0, 0);
         SendMessageW(list, LB_SETITEMHEIGHT, 0, row);
         auto dc = GetDC(list);
@@ -142,7 +150,8 @@ public:
         if (window) DestroyWindow(window);
         if (font) DeleteObject(font);
         if (counterFont) DeleteObject(counterFont);
-        font = counterFont = nullptr;
+        if (symbolFont) DeleteObject(symbolFont);
+        font = counterFont = symbolFont = nullptr;
         selected = clicked = -1;
         items.clear();
     }

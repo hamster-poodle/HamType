@@ -12,6 +12,17 @@ static class Program
     static int Main(string[] args)
     {
         if (args.Length == 1 && Setup.Handles(args[0])) return Setup.Run(args[0]);
+        // Keep the typing window and IME broker responsive during background work.
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            if (process.PriorityClass == ProcessPriorityClass.Normal)
+                process.PriorityClass = ProcessPriorityClass.AboveNormal;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            // Managed PCs may restrict priority changes. Keep input available.
+        }
         // Already-open applications may still have the old TIP mapped after an update.
         if (args is ["--engine"]) return Broker.Serve(null);
         if (args is ["--engine", var instanceId, "v2" or "v3"] && ulong.TryParse(instanceId, out var brokerId))
@@ -23,7 +34,7 @@ static class Program
 }
 
 // The TSF adapter is a small native DLL. Only this per-user process loads the language model.
-// One open pipe = one composition. No text survives disconnect or goes into a log.
+// One open pipe = one composition. Only confirmed word corrections are saved.
 static class Broker
 {
     static int clients;
@@ -33,7 +44,7 @@ static class Broker
         if (id.HasValue) name += $".{id}";
         using var owner = new Mutex(true, @"Local\" + name, out bool first);
         if (!first) return 0;
-        using var engine = new Converter();
+        using var engine = new Converter(new WordBook(AppContext.GetData("HamType.DictionaryPath") as string));
         try { Listen(engine, name, version).GetAwaiter().GetResult(); }
         catch (IOException) { return 2; }
         return 0;
@@ -64,7 +75,7 @@ static class Broker
     static async Task ProcessClient(NamedPipeServerStream pipe, Converter engine, int version)
     {
         using (pipe)
-        using (var composer = new Composer(engine))
+        using (var composer = new Composer(engine, deferLearning: true))
         try
         {
             byte[] request = new byte[512];
@@ -72,6 +83,14 @@ static class Broker
             {
                 int read = await pipe.ReadAsync(request);
                 if (read < 2 || read % 2 != 0 || !pipe.IsMessageComplete) break;
+                // The TIP acknowledges a successful TSF edit. A lost connection
+                // or rejected edit discards the unconfirmed choices on disposal.
+                if (version == 3 && read == 2 && BitConverter.ToChar(request, 0) is '\x0e' or '\x0f')
+                {
+                    composer.Confirm(includeLive: request[0] == 0x0f);
+                    await pipe.WriteAsync(new byte[12]);
+                    continue;
+                }
                 Update result = default;
                 string committed = "";
                 for (int i = 0; i < read; i += 2)
@@ -99,6 +118,9 @@ static class Broker
                 }
                 if (version == 3)
                 {
+                    if (composer.HasCorrections) reply[0] |= 4;
+                    if (composer.HasLiveCorrections) reply[0] |= 8;
+                    if (composer.Submitted) reply[0] |= 16;
                     BitConverter.TryWriteBytes(reply.AsSpan(8), (ushort)result.Live.Length);
                     BitConverter.TryWriteBytes(reply.AsSpan(10), (ushort)(options.Length > 0 ? result.Selected : 0));
                 }

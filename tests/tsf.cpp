@@ -66,24 +66,37 @@ static HWND candidateList(HWND owner) {
     return nullptr;
 }
 
-static void checkList(HWND owner, const wchar_t* selected, const wchar_t* other = nullptr) {
+static std::string utf8(const std::wstring& value);
+
+static void checkList(HWND owner, const wchar_t* selected, const wchar_t* other = nullptr,
+                      const wchar_t* hiragana = nullptr, const wchar_t* katakana = nullptr) {
     HWND list = candidateList(owner);
     if (!selected && !list) return;
     if (!list || !selected || GetFocus() != owner) throw std::runtime_error("Wrong popup lifetime or focus");
     int count = static_cast<int>(SendMessageW(list, LB_GETCOUNT, 0, 0));
     int index = static_cast<int>(SendMessageW(list, LB_GETCURSEL, 0, 0));
     bool found = !other;
+    std::wstring firstRows;
     if (index < 0 || index >= count) throw std::runtime_error("No active candidate");
+    if (hiragana && (count < 2 || SendMessageW(list, LB_GETTOPINDEX, 0, 0) != 0))
+        throw std::runtime_error("Kana not on the initial page");
     for (int i = 0; i < count; ++i) {
         auto length = SendMessageW(list, LB_GETTEXTLEN, i, 0);
         if (length <= 0) throw std::runtime_error("Empty candidate");
         std::wstring value(length + 1, 0);
         SendMessageW(list, LB_GETTEXT, i, reinterpret_cast<LPARAM>(value.data()));
         value.resize(length);
+        if (hiragana && i < 4) {
+            if (i) firstRows += L" / ";
+            firstRows += value;
+        }
+        if (hiragana && ((i == 0) != (value == hiragana) || (i == 1) != (value == katakana)))
+            throw std::runtime_error("Kana rows misplaced or duplicated");
         if (i == index && value != selected) throw std::runtime_error("Incorrect selected candidate");
         if (other && value == other) found = true;
     }
     if (!found) throw std::runtime_error("Alternative missing from list");
+    if (hiragana) std::cout << "Candidate rows: " << utf8(firstRows) << "; selected: " << utf8(selected) << std::endl;
 }
 
 static void checkPopup() {
@@ -92,7 +105,8 @@ static void checkPopup() {
     if (!host) throw std::runtime_error("Cannot create popup owner");
     HWND focus = GetFocus();
     CandidateList menu;
-    menu.update(host, {L"一", L"二", L"三", L"四", L"五", L"六", L"七", L"八", L"九"}, 8);
+    auto options = [] { return std::vector<std::wstring>{L"こう", L"コウ", L"校", L"工", L"公", L"港", L"高", L"幸", L"光"}; };
+    menu.update(host, options(), 8);
     RECT area{};
     SystemParametersInfoW(SPI_GETWORKAREA, 0, &area, 0);
     RECT anchor{area.right - 30, area.bottom - 30, area.right - 10, area.bottom - 10};
@@ -105,6 +119,16 @@ static void checkPopup() {
         throw std::runtime_error("Last candidate off screen or popup activated");
     SendMessageW(list, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(15, 15));
     if (menu.takeClick() != 2 || GetFocus() != focus) throw std::runtime_error("Wrong clicked candidate");
+    menu.update(host, options(), 2);
+    menu.position(host, anchor);
+    if (SendMessageW(list, LB_GETTOPINDEX, 0, 0) != 0 || SendMessageW(list, LB_GETCURSEL, 0, 0) != 2)
+        throw std::runtime_error("Returning to the original spelling hid the kana");
+    for (int i = 0; i < 2; i++) {
+        RECT row{};
+        SendMessageW(list, LB_GETITEMRECT, i, reinterpret_cast<LPARAM>(&row));
+        SendMessageW(list, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(15, (row.top + row.bottom) / 2));
+        if (menu.takeClick() != i || GetFocus() != focus) throw std::runtime_error("Wrong kana click");
+    }
     menu.close();
     if (candidateList(host)) throw std::runtime_error("Popup left visible");
     DestroyWindow(host);
@@ -209,19 +233,30 @@ static std::string utf8(const std::wstring& value) {
     return s;
 }
 
-static void expect(ITfContext* ctx, TfClientId owner, const std::wstring& target) {
-    auto start = GetTickCount64();
-    while (GetTickCount64() - start < 8000) {
+// A newly published generation starts its own broker. The keys must be
+// delivered immediately, including when loading that process takes seconds.
+constexpr DWORD coldStart = 120000;
+
+template<class Check>
+static bool pumpUntil(Check check, DWORD timeout) {
+    auto deadline = GetTickCount64() + timeout;
+    do {
         MSG msg{};
         while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-        if (text(ctx, owner) == target) {
-            std::cout << utf8(target) << " (" << (GetTickCount64() - start) << " ms)" << std::endl;
-            return;
-        }
+        if (check()) return true;
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 15, QS_ALLINPUT);
+    } while (GetTickCount64() < deadline);
+    return false;
+}
+
+static void expect(ITfContext* ctx, TfClientId owner, const std::wstring& target, DWORD timeout = 8000) {
+    auto start = GetTickCount64();
+    if (pumpUntil([&] { return text(ctx, owner) == target; }, timeout)) {
+        std::cout << utf8(target) << " (" << (GetTickCount64() - start) << " ms)" << std::endl;
+        return;
     }
     std::cerr << "expected " << utf8(target) << " got " << utf8(text(ctx,owner)) << std::endl;
     std::cerr << "test thread foreground: " << (GetForegroundWindow() == GetFocus()) << std::endl;
@@ -244,7 +279,6 @@ static void test(const wchar_t* path, bool update) {
     REQUIRE(tm->SetFocus(doc.Get()));
     HWND window = nullptr;
     BYTE keyboard[256]{};
-    if (!SetKeyboardState(keyboard)) throw std::runtime_error("No test thread keyboard state");
     TestThread host(tm.Get());
     ComPtr<ITfTextInputProcessor> tip;
     ComPtr<ITfKeystrokeMgr> keyboardManager;
@@ -253,7 +287,9 @@ static void test(const wchar_t* path, bool update) {
         // Ask Windows to activate the installed COM class only within this test process.
         REQUIRE(CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
                                  IID_PPV_ARGS(&profiles)));
-        window = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"STATIC", L"HamType · TSF test",
+        // The shell can deny foreground activation to a background build.
+        // Keep the installed-test window selectable in the task switcher.
+        window = CreateWindowExW(WS_EX_APPWINDOW | WS_EX_TOPMOST, L"STATIC", L"HamType · TSF test",
             WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU, 200, 280, 400, 120, nullptr, nullptr, GetModuleHandle(nullptr), nullptr);
         if (!window) throw std::runtime_error("No test window");
         ComPtr<ITfDocumentMgr> previous;
@@ -261,27 +297,18 @@ static void test(const wchar_t* path, bool update) {
         ShowWindow(window, SW_SHOW);
         SetActiveWindow(window);
         SetForegroundWindow(window);
-        SetFocus(window);
-        auto deadline = GetTickCount64() + 90000;
-        while (GetForegroundWindow() != window) {
-            auto now = GetTickCount64();
-            if (now >= deadline || !IsWindow(window)) throw std::runtime_error("Test window did not get focus");
-            MsgWaitForMultipleObjects(0, nullptr, FALSE, static_cast<DWORD>(deadline - now), QS_ALLINPUT);
-            MSG msg{};
-            while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
-        }
-        auto drainMessages = []() {
-            MSG event{};
-            while (PeekMessageW(&event, nullptr, 0, 0, PM_REMOVE)) {
-                TranslateMessage(&event);
-                DispatchMessageW(&event);
-            }
+        // A background launch can become foreground without keyboard focus.
+        // TSF needs both the focused HWND and its associated document.
+        auto focusWindow = [&]() {
+            if (!IsWindow(window)) throw std::runtime_error("Test window closed");
+            if (GetForegroundWindow() != window) return false;
+            if (GetFocus() != window) SetFocus(window);
+            return GetFocus() == window;
         };
-        // Process focus/activation notifications before the first simulated keystroke.
-        drainMessages();
+        if (!pumpUntil(focusWindow, 90000)) throw std::runtime_error("Test window did not get focus");
         REQUIRE(profiles->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, japanese, serviceId, profileId,
                                           nullptr, TF_IPPMF_FORPROCESS));
-        drainMessages();
+        if (!pumpUntil(focusWindow, 90000)) throw std::runtime_error("Test profile did not get focus");
         REQUIRE(tm->SetFocus(doc.Get()));
         ComPtr<ITfDocumentMgr> current;
         REQUIRE(tm->GetFocus(&current));
@@ -333,17 +360,36 @@ static void test(const wchar_t* path, bool update) {
                             host.keys->OnTestKeyDown(ctx.Get(), code, lp, &eaten));
         return eaten != FALSE;
     };
-    auto key = [&](WPARAM code, LPARAM extra = 0) {
+    auto key = [&](WPARAM code, LPARAM extra = 0, bool handled = true) {
         BOOL eaten = FALSE;
         LPARAM lp = 1 | extra;
         if (!(extra & 0xff0000)) lp |= MapVirtualKeyW(static_cast<UINT>(code), MAPVK_VK_TO_VSC) << 16;
-        if (!accepts(code, lp)) { std::cerr << "test rejected " << code << std::endl; throw std::runtime_error("test key"); }
+        if (!accepts(code, lp)) {
+            std::cerr << "test rejected " << code << std::endl;
+            if (installed) {
+                ComPtr<ITfDocumentMgr> current;
+                CLSID foreground{};
+                std::cerr << "window active=" << (GetForegroundWindow() == window)
+                          << " focused=" << (GetFocus() == window)
+                          << " document=" << (tm->GetFocus(&current) == S_OK && current.Get() == doc.Get())
+                          << " sink=" << (keyboardManager->GetForeground(&foreground) == S_OK && foreground == serviceId)
+                          << std::endl;
+            }
+            throw std::runtime_error("test key");
+        }
         REQUIRE(installed ? keyboardManager->KeyDown(code, lp, &eaten) :
                             host.keys->OnKeyDown(ctx.Get(), code, lp, &eaten));
-        if (!eaten) { std::cerr << "key rejected " << code << std::endl; throw std::runtime_error("key"); }
+        if ((eaten != FALSE) != handled) {
+            std::cerr << "unexpected handling of key " << code << std::endl;
+            throw std::runtime_error("key");
+        }
     };
     auto type = [&](std::string_view keys) { for (char c : keys) key(static_cast<WPARAM>(c)); };
-    if (installed && GetForegroundWindow() != window) throw std::runtime_error("Test window lost focus");
+    if (installed && (GetForegroundWindow() != window || GetFocus() != window))
+        throw std::runtime_error("Test window lost focus");
+    // Foreground activation can deliver modifier events to the test queue.
+    // Initialize its synthetic keyboard only after those messages have drained.
+    if (!SetKeyboardState(keyboard)) throw std::runtime_error("No test thread keyboard state");
     key(VK_IME_ON);
     if (update) {
         auto publish = [](const char* phase) {
@@ -355,14 +401,20 @@ static void test(const wchar_t* path, bool update) {
         auto sink = host.keys.Get();
         type("AOI");
         key(VK_SPACE);
-        expect(ctx.Get(), owner, L"葵");
+        expect(ctx.Get(), owner, L"葵", coldStart);
         auto next = publish("composing");
         key(VK_DOWN);
         expect(ctx.Get(), owner, L"青井");
         key(VK_RETURN);
         if (GetModuleHandleA(next.c_str())) throw std::runtime_error("Replaced an active composition");
+        // No message pump between these keys: the new broker may still be
+        // starting. Escape cancels only the next word, not the Enter before it.
         type("DESU");
-        expect(ctx.Get(), owner, L"青井です");
+        key(VK_RETURN);
+        type("K");
+        key(VK_ESCAPE);
+        expect(ctx.Get(), owner, L"青井です", coldStart);
+        expectCommitted(ctx.Get());
         if (!GetModuleHandleA(next.c_str())) throw std::runtime_error("Did not switch on next input");
         key(VK_IME_OFF);
         expectCommitted(ctx.Get());
@@ -375,6 +427,8 @@ static void test(const wchar_t* path, bool update) {
         auto missing = publish("invalid");
         type("AOI");
         key(VK_SPACE);
+        expect(ctx.Get(), owner, L"青井です青井", coldStart); // learned before changing generations
+        key(VK_DOWN);
         expect(ctx.Get(), owner, L"青井です葵");
         key(VK_RETURN);
         if (GetModuleHandleA(missing.c_str()) || !GetModuleHandleA(next.c_str()) || host.keys.Get() != sink)
@@ -385,6 +439,14 @@ static void test(const wchar_t* path, bool update) {
         return;
     }
     // No wait for the broker, automatic conversion, or initial list before ↓.
+    if (accepts(VK_LEFT, 1) || accepts(VK_RIGHT, 1)) throw std::runtime_error("Captured idle arrows");
+    type("AOI");
+    key(VK_LEFT);
+    key(VK_DOWN);
+    expect(ctx.Get(), owner, L"葵", coldStart);
+    if (window) checkList(window, L"葵", L"青い");
+    key(VK_ESCAPE);
+    expectCommitted(ctx.Get());
     type("AOI");
     key(VK_SPACE);
     key(VK_DOWN);
@@ -411,11 +473,14 @@ static void test(const wchar_t* path, bool update) {
     if (window) checkList(window, nullptr);
     key(VK_SPACE);
     expect(ctx.Get(), owner, L"葵");
-    if (window) checkList(window, L"葵", L"青井");
+    if (window) checkList(window, L"葵", L"青井", L"あおい", L"アオイ");
     key(VK_UP);
     expect(ctx.Get(), owner, L"青い");
     key(VK_LEFT);
     expect(ctx.Get(), owner, L"アオイ");
+    key(VK_LEFT);
+    expect(ctx.Get(), owner, L"あおい");
+    key(VK_RIGHT);
     key(VK_RIGHT);
     key(VK_DOWN);
     expect(ctx.Get(), owner, L"葵");
@@ -426,23 +491,52 @@ static void test(const wchar_t* path, bool update) {
     expect(ctx.Get(), owner, L"");
     std::cout << "PASS: Windows dictionary alternatives for unregistered readings" << std::endl;
     auto clause = [&](const wchar_t* value, const wchar_t* selected) {
+        // A key can be accepted before a new selection has reached the
+        // document. Text alone cannot distinguish two different clauses.
         TestEdit read(ctx.Get());
         read.checkTarget = true;
-        HRESULT hr;
-        REQUIRE(ctx->RequestEditSession(owner, &read, TF_ES_READ | TF_ES_SYNC, &hr));
-        REQUIRE(hr);
-        if (read.result != value || read.selected != selected || read.marked != selected) {
+        auto matches = [&] {
+            read.marked.clear();
+            HRESULT hr;
+            REQUIRE(ctx->RequestEditSession(owner, &read, TF_ES_READ | TF_ES_SYNC, &hr));
+            REQUIRE(hr);
+            return read.result == value && read.selected == selected && read.marked == selected;
+        };
+        if (*selected ? !pumpUntil(matches, 8000) : !matches()) {
             std::cerr << utf8(read.result) << " selected [" << utf8(read.selected)
                       << "] highlighted [" << utf8(read.marked) << "]" << std::endl;
             throw std::runtime_error("Wrong conversion target or text");
         }
     };
+    // Windows candidates can already be used while the scoring model is
+    // still loading. This is the first result that requires that model.
+    type("SHINDOMODERU");
+    expect(ctx.Get(), owner, L"深度モデル", coldStart);
+    if (window) checkList(window, nullptr);
+    key(VK_SPACE);
+    clause(L"深度モデル", L"深度");
+    if (window) checkList(window, L"深度", L"震度", L"しんど", L"シンド");
+    key(VK_UP);
+    clause(L"シンドモデル", L"シンド");
+    key(VK_UP);
+    clause(L"しんどモデル", L"しんど");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
+    expectCommitted(ctx.Get());
+    std::cout << "PASS: TSF unregistered context choice before Space and full alternatives" << std::endl;
     type("AOISANTORENRAKUSHIYOU");
     const auto original = L"青井さんと連絡しよう", corrected = L"葵さんと連絡しよう";
     expect(ctx.Get(), owner, original);
-    key(VK_SPACE);
+    key(VK_LEFT);
+    clause(original, L"しよう");
+    if (window) checkList(window, L"しよう", L"仕様", L"しよう", L"シヨウ");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
+    type("AOISANTORENRAKUSHIYOU");
+    expect(ctx.Get(), owner, original);
+    key(VK_RIGHT);
     clause(original, L"青井");
-    if (window) checkList(window, L"青井", L"葵");
+    if (window) checkList(window, L"青井", L"葵", L"あおい", L"アオイ");
     key(VK_DOWN);
     clause(corrected, L"葵");
     if (window) checkList(window, L"葵", L"青井");
@@ -463,9 +557,12 @@ static void test(const wchar_t* path, bool update) {
     clause(corrected, L"連絡");
     key(VK_RIGHT);
     key(VK_SPACE);
+    clause(L"葵さんと連絡シヨウ", L"シヨウ");
+    key(VK_SPACE);
     clause(L"葵さんと連絡仕様", L"仕様");
     keyboard[VK_SHIFT] = 0x80;
     if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift down");
+    key(VK_SPACE);
     key(VK_SPACE);
     key(VK_TAB);
     keyboard[VK_SHIFT] = 0;
@@ -477,7 +574,23 @@ static void test(const wchar_t* path, bool update) {
     clause(L"葵さんと連絡しようね", L"");
     key(VK_ESCAPE);
     expect(ctx.Get(), owner, L"");
-    std::cout << "PASS: TSF clause selection, arrows, wrap, independent corrections and resume" << std::endl;
+    std::cout << "PASS: TSF direct arrows, clause selection, wrap, independent corrections and resume" << std::endl;
+    keyboard[VK_SHIFT] = 0x80;
+    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift down");
+    key('1');
+    keyboard[VK_SHIFT] = 0;
+    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift up");
+    expect(ctx.Get(), owner, L"！");
+    key(VK_SPACE);
+    clause(L"❗", L"❗");
+    if (window) checkList(window, L"❗", L"！");
+    key(VK_DOWN);
+    key(VK_DOWN);
+    clause(L"‼️", L"‼️");
+    key(VK_BACK);
+    expect(ctx.Get(), owner, L"");
+    expectCommitted(ctx.Get());
+    std::cout << "PASS: TSF Shift+1, red exclamation, emoji selection and Backspace" << std::endl;
     type("HASHI");
     expect(ctx.Get(), owner, L"橋");
     type("WOTSUKATTESOBAWOTABETA");
@@ -566,15 +679,15 @@ static void test(const wchar_t* path, bool update) {
     suffix.beforeInsertedText = true;
     REQUIRE(ctx->RequestEditSession(owner, &suffix, TF_ES_READWRITE | TF_ES_SYNC, &written));
     REQUIRE(written);
-    type("AOI");
+    type("HASHI");
     key(VK_SPACE);
-    expect(ctx.Get(), owner, start + L"葵後");
+    expect(ctx.Get(), owner, start + L"箸後");
     TestEdit close(ctx.Get());
     close.closeDuringRead = state.Get();
     close.owner = owner;
     REQUIRE(ctx->RequestEditSession(owner, &close, TF_ES_READ | TF_ES_SYNC, &written));
     REQUIRE(written);
-    expect(ctx.Get(), owner, start + L"葵後");
+    expect(ctx.Get(), owner, start + L"箸後");
     english();
     TestEdit word(ctx.Get(), L"hello world");
     REQUIRE(ctx->RequestEditSession(owner, &word, TF_ES_READWRITE | TF_ES_SYNC, &written));
@@ -582,23 +695,76 @@ static void test(const wchar_t* path, bool update) {
     REQUIRE(state->SetValue(owner, &mode));
     type("DESU");
     key(VK_RETURN);
-    expect(ctx.Get(), owner, start + L"葵hello worldです後");
+    expect(ctx.Get(), owner, start + L"箸hello worldです後");
     expectCommitted(ctx.Get());
     std::cout << "PASS: external switch while locked, mixed input before existing suffix" << std::endl;
-    const auto prefix = start + L"葵hello worldです";
+    const auto prefix = start + L"箸hello worldです";
     type("AOISANTORENRAKUSHIYOU");
     key(VK_SPACE);
-    key(VK_SPACE);
-    clause((prefix + corrected + L"後").c_str(), L"葵");
+    if (!installed) key(VK_SPACE);
+    const auto accepted = installed ? original : corrected;
+    clause((prefix + accepted + L"後").c_str(), installed ? L"青井" : L"葵");
     key(VK_IME_OFF);
     english();
-    clause((prefix + corrected + L"後").c_str(), L"");
+    clause((prefix + accepted + L"後").c_str(), L"");
     TestEdit after(ctx.Get(), L"!");
     REQUIRE(ctx->RequestEditSession(owner, &after, TF_ES_READWRITE | TF_ES_SYNC, &written));
     REQUIRE(written);
-    expect(ctx.Get(), owner, prefix + corrected + L"!後");
+    expect(ctx.Get(), owner, prefix + accepted + L"!後");
+    // Wait for actual kanji (kana could be rendered before the worker runs)
+    // before the test job tears down the broker and the parent checks the file.
+    key(VK_IME_ON);
+    type("TOUKYOU");
+    expect(ctx.Get(), owner, prefix + accepted + L"!東京後");
+    key(VK_ESCAPE);
     std::cout << "PASS: IME off restores caret after the sentence, not the selected name" << std::endl;
+    type("123");
+    key(VK_RIGHT, 0, false);
+    expectCommitted(ctx.Get());
+    type("HASHI");
+    expect(ctx.Get(), owner, prefix + accepted + L"!123橋後");
+    keyboard[VK_SHIFT] = 0x80;
+    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift down");
+    key(VK_LEFT, 0, false);
+    keyboard[VK_SHIFT] = 0;
+    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift up");
+    expectCommitted(ctx.Get());
+    if (window) checkList(window, nullptr);
+    std::cout << "PASS: literal text and Shift+Left preserve host cursor movement" << std::endl;
+    // Type at full speed, including the arrow. The Windows-only preview ends
+    // in 図る; neither the first selection nor a rapid Enter should freeze it.
+    const auto reading = "SHINDOMODERUWOTSUKATTEGAZOUNOSHINDOWOSUITEISHITEKARAJISHINNOSHINDOWOHAKARU";
+    const auto sentence = L"深度モデルを使って画像の深度を推定してから地震の震度を測る";
+    const auto lead = prefix + accepted + L"!123橋";
+    type(reading);
+    auto pressed = GetTickCount64();
+    key(VK_LEFT);
+    auto elapsed = GetTickCount64() - pressed;
+    expect(ctx.Get(), owner, lead + sentence + L"後");
+    clause((lead + sentence + L"後").c_str(), L"測る");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, lead + L"後");
+    type(reading);
+    pressed = GetTickCount64();
+    key(VK_RETURN);
+    auto enterElapsed = GetTickCount64() - pressed;
+    key(VK_IME_OFF);
+    english();
+    clause((lead + sentence + L"後").c_str(), L"");
+    key(VK_IME_ON);
+    std::cout << "PASS: immediate long input, Left " << elapsed << " ms, Enter " << enterElapsed
+              << " ms, mode switch before suffix" << std::endl;
     if (tip) {
+        type(reading);
+        key(VK_RETURN);
+        REQUIRE(host.keys->OnSetFocus(FALSE));
+        expectCommitted(ctx.Get());
+        REQUIRE(host.keys->OnSetFocus(TRUE));
+        type("TSU");
+        expect(ctx.Get(), owner, lead + sentence + sentence + L"つ後");
+        key(VK_ESCAPE);
+        expect(ctx.Get(), owner, lead + sentence + sentence + L"後");
+        std::cout << "PASS: immediate focus change after Enter, no late edits or duplicate input" << std::endl;
         REQUIRE(tip->Deactivate());
         ComPtr<ITfLangBarItem> item;
         if (bar->GetItem(GUID_LBI_INPUTMODE, &item) == S_OK && item)

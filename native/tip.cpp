@@ -69,8 +69,9 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
     Channel channel;
     CandidateList candidates;
     std::wstring shown;
+    size_t sealed = 0;
     bool foreground = true, busy = false;
-    bool commitPending = false, choosing = false, pending = false;
+    bool commitPending = false, choosing = false, pending = false, submitted = false, liveCorrected = false;
     static constexpr UINT CommitMessage = WM_APP + 1;
     static constexpr wchar_t Pass = 0xffff, Flush = 0xfffe, Position = 0xfffd;
 
@@ -107,7 +108,9 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
             }
             else if (msg == WM_TIMER) {
                 if (!self->foreground || !self->focused()) self->finish();
-                else if (self->pending) self->edit(self->context.Get(), 0);
+                else if (self->pending) {
+                    if (self->channel.ready()) self->edit(self->context.Get(), 0);
+                }
                 else if (self->candidates.active()) {
                     if (!self->activeWindow() || self->edit(self->context.Get(), Position) == S_FALSE)
                         self->finish();
@@ -128,18 +131,20 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
     void clear() {
         if (timer) KillTimer(timer, 1);
         candidates.close();
-        choosing = pending = commitPending = false;
+        choosing = pending = submitted = commitPending = liveCorrected = false;
         channel.close();
         target.Reset();
         context.Reset();
         composition.Reset();
         shown.clear();
+        sealed = 0;
     }
 
     void finish(wchar_t key = Flush) {
         if (!context) return;
         if (commitPending) key = L'\r';
-        HRESULT hr = busy ? TF_E_LOCKED : edit(context.Get(), key);
+        // Focus or input mode is changing. There will be no later poll in this editor.
+        HRESULT hr = busy ? TF_E_LOCKED : edit(context.Get(), key == L'\r' ? L'\f' : key);
         // An external IME-off notification may arrive inside a read-only edit.
         // Releasing our pointer then would leave the host's composition alive.
         // Finish once the lock is released, before polling or starting new text.
@@ -276,18 +281,24 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
         } else candidates.hide();
     }
 
+    HRESULT finishShown(ITfContext* ctx, TfEditCookie cookie) {
+        bool owned = (target || liveCorrected) && ownsSelection(ctx, cookie);
+        bool accepted = owned && (!target || SUCCEEDED(replace(cookie, shown)));
+        if (SUCCEEDED(end(cookie)) && accepted && liveCorrected) channel.confirm(true);
+        clear();
+        return S_OK;
+    }
+
     HRESULT apply(ITfContext* ctx, TfEditCookie cookie, wchar_t key) {
         if (key == Position) {
             if (!composition || !canEdit(ctx) || !ownsSelection(ctx, cookie)) return S_FALSE;
             position(cookie);
             return S_OK;
         }
-        if (key == Flush) {
-            if (target && ownsSelection(ctx, cookie)) replace(cookie, shown);
-            end(cookie);
-            clear();
-            return S_OK;
-        }
+        // Never leave a selected preview in the editor or wait for another
+        // reply after focus/mode changes. Restore the caret while we own it.
+        if (key == Flush || (key == L'\f' && (channel.waiting() || (pending && choosing))))
+            return finishShown(ctx, cookie);
         if (!canEdit(ctx)) { end(cookie); clear(); return S_FALSE; }
         if (composition && !ownsSelection(ctx, cookie)) {
             end(cookie); clear();
@@ -303,10 +314,53 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
             CHECK_HR(begin(ctx,cookie,range.Get()));
         }
         Channel::Reply reply;
-        if (!channel.step(key, reply)) { DIAG(GetLastError()); end(cookie); clear(); return S_FALSE; }
+        // Esc cancels only the current sentence. A preceding Enter or stop
+        // may still be queued, in flight, or waiting for the same choice.
+        // Remember the preview boundary, not the spelling to commit: only
+        // the composer can decide that (including punctuation in addresses).
+        if (key == L'\r' || key == L'!') sealed = shown.size();
+        if (key == L'.' || key == L'?') sealed = shown.size() + 1;
+        if (!channel.step(key, reply, key == L' ' && pending && !choosing)) {
+            DIAG(GetLastError());
+            liveCorrected = false;
+            finishShown(ctx, cookie);
+            return S_FALSE;
+        }
+        if (reply.waiting) {
+            if (key == L'\f') return finishShown(ctx, cookie);
+            if (!key || Channel::choice(key)) {
+                // A pending Left/Right opens selection immediately for the
+                // next Up/Down, even before the broker can supply its range.
+                if (key) choosing = true;
+                pending = true;
+                SetTimer(timer, 1, 15, nullptr);
+                return S_OK;
+            }
+            if (key == L'\x1b') {
+                // With no earlier work, end immediately and drop the pipe.
+                // Otherwise let the FIFO deliver the seal and Esc in order.
+                if (sealed || channel.hasCommit()) {
+                    reply.live = shown.substr(0, sealed ? sealed : shown.size());
+                    reply.pending = true;
+                }
+            } else {
+                // Echo only printable input. The eventual reply replaces
+                // this preview, not a replay of the keys that produced it.
+                reply.live = shown;
+                if (key >= L'!' && key <= L'~') reply.live += key;
+                else if (key == L'\b' && !shown.empty() && shown.back() < 128) reply.live.pop_back();
+                reply.submitted = key == L'\r';
+                reply.pending = true;
+            }
+        }
+        // A different spelling can change the UTF-16 length of the prefix.
+        // When nothing is selected the composer reports the exact boundary.
+        if (!reply.pending) sealed = 0;
+        else if (!reply.waiting && !reply.length) sealed = reply.start;
         if (!reply.committed.empty() || reply.live.empty()) {
             HRESULT hr = replace(cookie, reply.committed);
-            end(cookie);
+            HRESULT ended = end(cookie);
+            if (reply.corrected && SUCCEEDED(hr) && SUCCEEDED(ended)) channel.confirm();
             if (FAILED(hr) || reply.live.empty()) { clear(); return hr; }
             ComPtr<ITfInsertAtSelection> insert;
             ComPtr<ITfRange> next;
@@ -318,6 +372,8 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
         if (FAILED(hr)) { end(cookie); clear(); return hr; }
         choosing = reply.choosing;
         pending = reply.pending;
+        submitted = reply.submitted;
+        liveCorrected = reply.liveCorrected;
         candidates.update(timer, std::move(reply.options), reply.selected);
         if (candidates.active()) position(cookie);
         if (pending || candidates.active()) SetTimer(timer, 1, pending ? 15 : 120, nullptr);
@@ -329,12 +385,12 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
         if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU) return Pass;
         if (GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_MENU) < 0 ||
             GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0) return composition ? Flush : Pass;
-        if (composition) {
+        if (composition && (!submitted || vk == VK_BACK)) {
             switch (vk) {
                 case VK_BACK: return L'\b';
                 case VK_TAB: return GetKeyState(VK_SHIFT) < 0 ? 5 : L'\t';
-                case VK_LEFT: return choosing && GetKeyState(VK_SHIFT) >= 0 ? 6 : Flush;
-                case VK_RIGHT: return choosing && GetKeyState(VK_SHIFT) >= 0 ? 7 : Flush;
+                case VK_LEFT: return GetKeyState(VK_SHIFT) >= 0 ? 6 : Flush;
+                case VK_RIGHT: return GetKeyState(VK_SHIFT) >= 0 ? 7 : Flush;
                 case VK_UP: return choosing && GetKeyState(VK_SHIFT) >= 0 ? 4 : Flush;
                 case VK_DOWN: return choosing && GetKeyState(VK_SHIFT) >= 0 ? L' ' : Flush;
                 case VK_ESCAPE: return L'\x1b';
@@ -481,6 +537,11 @@ public:
         } else if (japaneseMode) {
             wchar_t key = mapKey(vk, lp);
             if (key != Pass) *eaten = edit(ctx, key) == S_OK && key != Flush;
+            if (*eaten && !choosing && (vk == VK_LEFT || vk == VK_RIGHT)) {
+                // No selectable clause (e.g. a URL). Let the host move its caret.
+                finish();
+                *eaten = FALSE;
+            }
         }
         return S_OK;
     }

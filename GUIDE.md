@@ -6,11 +6,19 @@
 
 **Windows 11 x64** と **Windowsの日本語言語機能** が必要です。変換モデルと.NET 10は同梱しています。アカウント、APIキー、変換のためのネット接続は不要です。
 
-1. [Windows版](README.md)のZIPを右クリックして **すべて展開**。中の `HamType` フォルダで、ハムスターのアイコンの **`HamType.exe`** を開きます。ここまではインストール不要です。
+1. [Windows版](README.md)のZIPを右クリックして **すべて展開**。中の `HamType`（同梱版は `HamType-KoeType`）フォルダで、ハムスターのアイコンの **`HamType.exe`** を開きます。ここまではインストール不要です。
 2. 左下に「mmBERT-small · ローカル」と出たら、入力欄に **`hashi`** と打ちます。いったん「橋」と出ます。
 3. **SpaceもEnterも押さずに** `wotsukattesobawotabeta` と続けます。「**箸**を使ってそばを食べた」に変わったら、`.` で句点を付けて確定します。
 
 実際にキーを打って試してください。貼り付けた文章は変換しません。入力画面を閉じると文章は消えるので、残したいときは右下の「コピー」を使います。
+
+**要注意語に登録していない言葉**も、入力中にWindowsの変換候補から文脈に合う表記を選びます。たとえば「しんど」なら、Spaceを押さずに次のように打ち分けられます。
+
+| 入力 | 変換例 |
+| --- | --- |
+| `shindomoderu` | **深度**モデル |
+| `jishinnoshindowohakaru` | 地震の**震度**を測る |
+| `gakushuunoshindowokakuninsuru` | 学習の**進度**を確認する |
 
 同じ文に「はし」が2回あっても、それぞれ表記を選びます。初期設定での例です。
 
@@ -19,7 +27,7 @@
 
 ## ほかのアプリで使う
 
-1. 展開した `HamType` フォルダの **`Install.cmd`** を実行し、Windowsの管理者確認を進めます。
+1. `HamType.exe` と同じフォルダの **`Install.cmd`** を実行し、Windowsの管理者確認を進めます。登録されるのはHamTypeのIMEです。
 2. 文章を入力するアプリを開き、**Win + Space → HamType** を選びます。英数入力のままなら **半角/全角** を押します。
 3. 元の入力方式に戻すときも **Win + Space** で選べます。
 
@@ -31,22 +39,27 @@
 
 | したいこと | キー |
 | --- | --- |
-| 「。」「！」「？」を付けて確定 | `.` `!` `?` |
+| 「。」「？」を付けて確定 | `.` `?` |
+| 「！」を入力／「❗」に変換 | `!`（Shift + 1）／続けて Space |
 | 句点を付けずに確定 | Enter |
 | 日本語と英数を切り替える | 半角/全角（英語配列は Alt + <kbd>&#96;</kbd>） |
 | 英数にする／日本語に戻す | 無変換 / 変換、または 英数 / かな |
 | 「、」を入れて続きも文脈に含める | `,` |
-| 変換候補の一覧を開く | Space |
+| 直す箇所を選んで候補を開く | ← で最後、→ で最初（Space でも開く） |
 | 前の候補／次の候補を選ぶ | ↑ / ↓（Shift + Space / Space でも選択） |
 | 直す箇所を前後に移す | ← / →（Shift + Tab / Tab でも移動） |
 | ひらがな／カタカナ／元の英字にする | F6 / F7 / F10 |
 | 表示中の文字を1文字消す／未確定の文を取り消す | Backspace / Esc |
 
-**文の一部だけ直す**：`aoisantorenrakushiyou` と打って「青井さんと連絡しよう」と出たら、確定する前に **Space** を押します。「青井」のそばに候補一覧が開き、まだ文字は変わりません。**↓** で「葵」を選ぶと、本文も「葵さんと連絡しよう」に変わります。候補をクリックしても選べます。
+**びっくりマーク**：`!` を打つと、直前の文が確定し「！」だけが変換できます。**Space** で「❗」、続けて **↓** で「❕」「‼️」「⁉️」「!」を選べます。**Enter** または次の文字で確定します。`びっくり`、`びっくりまーく`、`かんたんふ` の変換候補にもあります。
+
+**文の一部だけ直す**：`aoisantorenrakushiyou` と打って「青井さんと連絡しよう」と出たら、Space を押さずに **←** で「しよう」、**→** で「青井」を選べます。最初の矢印では候補一覧が開くだけで、表記は変わりません。「青井」を選んで **↓** を押すと「葵さんと連絡しよう」に変わります。候補をクリックしても選べます。
 
 **→** を押すと「葵」→「連絡」→「しよう」→「葵」の順に移り、候補一覧も切り替わります。**←** は逆順です。別の箇所に移っても、選び直した表記は残ります。**Enter** で文全体を確定します。そのまま文字を打つと一覧が閉じ、文末から入力を続けられます。
 
-**変換する箇所が1つのとき**は、**Space** 1回で一覧が開き、次の候補に変わります。たとえば `aoi` と打って **Space** を押すと「青い」から「葵」に変わります。**↑ ↓** に加えて **← →** でも「青井」「蒼い」「碧い」などを選べます。要注意語への登録は不要です。候補と順序はWindowsの日本語辞書によって変わります。
+**ひらがなとカタカナ**は、候補一覧の1行目と2行目です。「青井」のまま一覧を開くと、上から「あおい」「アオイ」「青井」と並びます。**↑** 1回で「アオイ」、もう1回で「あおい」を選べます。
+
+**変換する箇所が1つのとき**は、`aoi` と打って **←** または **→** で「青い」のまま一覧を開けます。**Space** で開くと、次の候補「葵」に変わります。一覧を開いた後は **↑ ↓** に加えて **← →** でも「青井」「蒼い」「碧い」などを選べます。漢字などの候補は要注意語やWindowsの日本語辞書によって変わります。
 
 **英数に切り替えると、その時点で日本語が確定します。** 「葵」のあとで英数に切り替え、`hello` と打って日本語に戻し、`desu` と続けると「葵helloです」になります。切り替えの前にEnterを押す必要はありません。
 
@@ -56,21 +69,33 @@
 
 ## 要注意語
 
-入力画面の右上かタスクバーから **要注意語 → ＋ 追加** を開き、「読み」と「表記」を入力して **保存** します。次の入力から反映されます。
+**Space・矢印・クリックで候補を選び直して確定すると、その語を自動登録します。** たとえば「青井さんと連絡しよう」を「葵さんと連絡しよう」に直すと、読み `あおい` と表記 `青井、葵` が残ります。次からはHamTypeでもKoeTypeでも、文脈に合わせて選びます。
+
+途中で通った候補、元に戻した語、確定前に消した語、Escで取り消した入力は登録しません。記号・絵文字や、F6・F7・F10による文全体の切り替えも対象外です。登録した組は **要注意語** で編集・削除できます。
+
+普段の候補にない方言、専門用語、固有名詞や、いつも決まった表記にしたい言葉を登録できます。入力画面の右上かタスクバーから **要注意語 → ＋ 追加** を開き、「読み」と「表記」を入力して **保存** します。次の入力から反映されます。
 
 | 読み | 表記 | 動作 |
 | --- | --- | --- |
 | `はむたいぷ` | `HamType` | 表記を1つに固定 |
+| `しんどもでる` | `DepthNet` | 専門用語を独自の表記に固定する例 |
+| `こーでっくす` | `コーデックス、codex` | `ko-dekkususugoi.` → 「codexすごい。」 |
 | `はし` | `橋、箸、端` | 文脈に合うものを選択（登録済み） |
 | `github` | `github、GitHub` | 入力した大文字・小文字を保ち、Spaceで切り替え（登録済み） |
 
-**設定 → 要注意語の表記を文脈で選ぶ** は最初からオンです。オフでも通常のライブ変換と手動の候補切り替えは使えます。
+**設定 → 文脈に合う変換候補を自動で選ぶ** は最初からオンです。オフでもWindowsの通常変換、表記の固定、Spaceでの候補選択は使えます。手で選んだ表記はその文の続きを打っても保持されます。
+
+同じWindowsユーザーで使うKoeTypeと要注意語を共有します。音声入力では、文脈で表記を絞り切れなかった語だけに候補が出ます。ほかの語も直すときは **Space** で録音を止めます。**← →** で語を移動し、**Space / ↑ ↓** で表記を選べます。**Enter** で入力した修正も、KoeTypeの履歴で **変換候補に登録** した組も、次の入力から候補になります。読みが空欄の組は、Windowsが出した表記やカタカナの読みで照合します。別の漢字が出るときは読みを指定できます。
+
+「コーデックスというカタカナ語です。」のように読み方を話題にすると、カタカナを残します。製品名に大文字を使う場合は、要注意語の `codex` を `Codex` に変更してください。
 
 ## 変換の仕組みと保存場所
 
-Windowsの日本語変換機能（`IFELanguage`）で文を区切り、最初の漢字を求めます。未登録の文節で候補を選ぶときは、Windowsの `TextConversionGenerator` でその文節の読みを検索します。「要注意語」に複数の表記を登録した日本語の読みが単語の区切りに合うと、PC内の **mmBERT-small** が候補を比べます。短い文や候補の点差が小さいときは最初の表記を残すため、意図と違うこともあります。長い文は読み約72文字で区切ります。確定済みの文は書き換えません。
+Windowsの日本語変換機能（`IFELanguage`）で文を区切り、最初の漢字を求めます。入力中に `TextConversionGenerator` でSpaceと同じ辞書を引き、KoeTypeと共通の **mmBERT-small** が、一般名詞や動詞・形容詞のうち漢字や送り仮名の形が合う候補を比べます。判断がつかないときは元の変換を残します。長い文は読み約72文字で区切ります。確定済みの文は書き換えません。
 
-HamTypeは変換のために入力文を外部へ送信せず、入力履歴をファイルに保存しません。IMEでは `HamTypeHost.dll` が読み込んだ `HamTypeInput.*.dll` が、同じユーザーの `HamType.exe --engine` とPC内の名前付きパイプで通信します。辞書は `%LOCALAPPDATA%\HamType\words.json`、設定は同じフォルダの `settings.json` に保存します。入力画面とIMEは同じ辞書と設定を使います。
+要注意語に「震度・深度」を登録していても、一般名詞の候補にはWindowsの「進度」も残ります。自動選択の結果が要注意語に書き込まれることはありません。
+
+HamTypeは変換のために入力文を外部へ送信せず、入力履歴をファイルに保存しません。IMEでは `HamTypeHost.dll` が読み込んだ `HamTypeInput.*.dll` が、同じユーザーの `HamType.exe --engine` とPC内の名前付きパイプで通信します。設定は `%LOCALAPPDATA%\HamType\settings.json`、共通辞書は `%LOCALAPPDATA%\Hamster\Spelling.json` です。初回保存時に旧版の `HamType\words.json` と `KoeType\dictionary.json` の登録もまとめます。
 
 ## 更新と削除
 
@@ -79,25 +104,27 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
   - **Preview 9以降からの更新**：アプリを開いたまま次の入力から新版を使えます。変換中なら、その文を確定するか取り消すまで、今の候補から選べます。
 - **削除**：Win + Spaceで別の入力方式に切り替え、HamTypeを閉じ、展開したフォルダの `Uninstall.cmd` を実行します。展開先を消した場合は[配布ZIP](README.md)を再度展開してください。使用中のファイルは再起動後に削除されることがあります。
 - **入力画面だけ試した場合**：ウィンドウを閉じて展開したフォルダを削除します。
-- **辞書と設定**：削除後も残ります。不要なら `%LOCALAPPDATA%\HamType` の中の `words.json` と `settings.json` を削除してください。
+- **辞書と設定**：削除後も残ります。共通辞書から削除した組はKoeTypeでも使えなくなります。
 
 ## うまく動かないとき
 
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.9-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.10-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
 ## ソースからビルド
 
-Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。初回は[リリース](https://github.com/hamster-poodle/HamType/releases)のWindows版ZIPを指定します。`prepare.ps1` がモデル、トークナイザー、モデルのライセンスだけを取り出し、SHA-256を検証します。
+Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.9-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.10-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
+# 両アプリを同梱（KoeTypeのビルド環境も必要）
+./build.ps1 -Test -Bundle
 ```
 
 `app\` に実行ファイルを出力します。`-Test` は変換エンジン、WPFの入力・設定・要注意語、TSFのボタン、同じ文書での連続更新と削除を確認します。`-Zip` は配布ZIPとSHA-256を生成します。登録済みIMEは `./native/build.cmd installed-test` で、Windowsの実際のキー配信経路から日本語入力、1文字削除、英数との切り替えを確認できます。
@@ -108,7 +135,7 @@ Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Stu
 
 HamType is a Japanese input method for **Windows 11 x64** with Japanese language features. [Download the Windows ZIP](README.md), extract everything, then open **HamType.exe** in the `HamType` folder. The editor works without installation. Type `hashi` (橋), then continue with `wotsukattesobawotabeta` **without pressing Space or Enter**. The first character changes to 箸 in 箸を使ってそばを食べた. Press `.` to commit. Copy your text before closing the editor.
 
-Press **Space** to open the candidate list. With multiple clauses, **← / →** or **Shift + Tab / Tab** moves the list between clauses. Press **↑ / ↓** or click a spelling to update just that part of the sentence. **Shift + Space / Space** also cycles candidates. For example, type `aoisantorenrakushiyou`, press **Space**, then **↓** to change 青井さんと連絡しよう to 葵さんと連絡しよう. **Enter** commits the whole sentence. For a single word, **Space** opens the list and advances one candidate (`aoi`: 青い → 葵). Both pairs of arrow keys cycle spellings.
+Press **←** to select the last clause or **→** to select the first. Either key opens the candidate list without changing the text. Use **← / →** or **Shift + Tab / Tab** to move between clauses. Press **↑ / ↓**, **Shift + Space / Space**, or click a spelling to change just that clause. For example, type `aoisantorenrakushiyou`, press **→**, then **↓** to change 青井さんと連絡しよう to 葵さんと連絡しよう. **Enter** commits the whole sentence. **Space** also opens the list and, for a single word, advances one candidate (`aoi`: 青い → 葵). Once the list is open for a single word, both pairs of arrow keys cycle spellings.
 
 Press **半角/全角** (US keyboard: Alt + <kbd>&#96;</kbd>) to commit the Japanese text and type directly in English. Press it again to resume Japanese after the English text. **Backspace** removes one displayed character: `tsu` → つ → empty, 東京 → 東, `ts` → `t`.
 
@@ -116,6 +143,6 @@ For supported 64-bit desktop apps, run **Install.cmd** with administrator approv
 
 To update, extract the new ZIP to a separate folder and run **Install.cmd**. Keep your apps open. If upgrading from Preview 8 or earlier, commit any text before updating and select HamType again with **Win + Space** afterward. From Preview 9 onward, the new IME takes over on the next input after you commit or cancel the current composition.
 
-To remove the IME, switch to another input method, close HamType and run **Uninstall.cmd**. Settings and custom words remain in `%LOCALAPPDATA%\HamType`.
+To remove the IME, switch to another input method, close HamType and run **Uninstall.cmd**. Settings remain in `%LOCALAPPDATA%\HamType`. Words shared with KoeType remain in `%LOCALAPPDATA%\Hamster\Spelling.json`.
 
 This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the [release page](https://github.com/hamster-poodle/HamType/releases). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).

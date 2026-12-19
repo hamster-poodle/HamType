@@ -1,31 +1,55 @@
 using System.Collections.Concurrent;
 using System.Text;
-using Windows.Data.Text;
+using Hamster.Spelling;
 
 namespace HamType;
 
-internal enum PartKind { Fixed, Word, Phrase, Continuation, Manual }
+internal enum PartKind { Fixed, Word, Phrase, Continuation }
 
 public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateStart = 0)
 {
     internal PartKind Kind { get; init; }
+    internal bool Common { get; init; }
+    internal string? BeforeChoice { get; init; }
     internal bool Selectable => Forms.Length > 1 || Kind is PartKind.Word or PartKind.Phrase;
+    internal bool HasFullList => CandidateStart == Forms.Length;
     public string Value => Forms[Pick];
-    public bool Rankable => Kind != PartKind.Manual && Forms.Length - CandidateStart > 1;
+    public bool Rankable => BeforeChoice == null && Forms.Length - CandidateStart > 1;
+
+    internal Part WithOptions(IReadOnlyList<string> options, string selected)
+    {
+        var forms = WindowsCandidates.Menu(Kana, selected, Forms, options);
+        if (forms.Length > 64) Array.Resize(ref forms, 64); // TSF click indices
+        return new(Kana, forms, Array.IndexOf(forms, selected), forms.Length);
+    }
 }
 
 public sealed record Frame(string Kana, Part[] Parts, bool Ranked = false)
 {
     public string Text => string.Concat(Parts.Select(p => p.Value));
     internal static Frame Literal(string kana) => new(kana, [new(kana, [kana], 0)]);
+
+    // Space and automatic ranking must query exactly the same reading, e.g.
+    // はかる for 図 + る, but just しんど for 震度 + を.
+    internal Part Clause(int index, out int end)
+    {
+        end = index + 1;
+        var head = Parts[index];
+        if (head.Kind != PartKind.Phrase) return head;
+        while (end < Parts.Length && Parts[end].Kind == PartKind.Continuation) end++;
+        if (end == index + 1) return head;
+        var span = Parts[index..end];
+        return new(string.Concat(span.Select(p => p.Kana)), [string.Concat(span.Select(p => p.Value))], 0);
+    }
 }
 
 // Windows can return ordinary kanji while the model is loading or scoring an earlier sentence.
 public sealed class Converter : IDisposable
 {
-    readonly BlockingCollection<Work> queue = new();
-    readonly BlockingCollection<(Work Work, Frame Preview)> scoring = new();
-    readonly Task<TextConversionGenerator?> dictionary = Task.Run(PrepareDictionary);
+    readonly BlockingCollection<Action<WindowsJapanese?>> queue = new();
+    readonly record struct Query(int Start, int End, Part Word, IReadOnlyList<string> Options);
+    readonly BlockingCollection<(Work Work, Frame Preview, List<Query> Queries)> scoring = new();
+    readonly WindowsCandidates dictionary = new();
     readonly WordBook book;
     ConversionSettings settings = new();
     DateTime settingsAt;
@@ -55,55 +79,35 @@ public sealed class Converter : IDisposable
         return HasModel && HasJapanese;
     }
 
-    // Keep WinRT initialization and enumeration off the UI thread and the IFELanguage STA.
-    static async Task<TextConversionGenerator?> PrepareDictionary()
-    {
-        try
-        {
-            var generator = new TextConversionGenerator("ja-JP");
-            if (generator.LanguageAvailableButNotInstalled) return null;
-            await generator.GetCandidatesAsync("かな", 1);
-            return generator;
-        }
-        catch (Exception) { return null; }
-    }
-
-    internal Task<string[]> Candidates(string kana, string display) => Task.Run(async () =>
-    {
-        string katakana = Romaji.Katakana(kana);
-        List<string> forms = [display];
-        try
-        {
-            if (await dictionary is { } generator)
-                foreach (string value in await generator.GetCandidatesAsync(kana, 32))
-                    if (value.Length > 0 && value != kana && value != katakana) forms.Add(value);
-        }
-        catch (Exception) { /* A missing dictionary must not prevent kana choices. */ }
-        forms.Add(kana);
-        forms.Add(katakana);
-        return forms.Distinct(StringComparer.Ordinal).ToArray();
-    });
+    internal Task<IReadOnlyList<string>> Candidates(string kana) => dictionary.Lookup(kana);
 
     internal sealed class Work(string kana, Part[]? previous)
     {
         public readonly string Kana = kana;
         public readonly Part[]? Previous = previous;
-        public volatile bool Cancelled;
+        readonly CancellationTokenSource cancellation = new();
+        public bool Cancelled => cancellation.IsCancellationRequested;
+        public CancellationToken Token => cancellation.Token;
+        public void Cancel() => cancellation.Cancel();
         public volatile Frame? Preview;
         public readonly TaskCompletionSource<Frame> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     internal Work Schedule(string kana, Frame? previous = null)
     {
-        Work work = new(kana, previous?.Parts.Any(p => p.Kind == PartKind.Manual) == true ? previous.Parts : null);
+        Work work = new(kana, previous?.Parts.Any(p => p.BeforeChoice != null) == true ? previous.Parts : null);
         if (kana.Length == 0) work.Result.SetResult(new("", []));
-        else queue.Add(work);
+        else queue.Add(japanese => Process(japanese, work));
         return work;
     }
 
+    // File I/O stays off the keystroke/pipe thread. The same worker refreshes
+    // the index, so a following conversion sees this change in FIFO order.
+    internal void Learn(ManualCorrection[] corrections) => queue.Add(_ => book.Learn(corrections));
+
     public Task<Frame> ConvertAsync(string kana) => Schedule(kana).Result.Task;
 
-    Frame Convert(Japanese? japanese, Work work)
+    Frame Convert(WindowsJapanese? japanese, Work work)
     {
         Part[] Automatic(string kana) => book.Match(japanese?.Convert(kana) ?? [new(kana, kana)]);
         var sentence = Automatic(work.Kana);
@@ -131,7 +135,7 @@ public sealed class Converter : IDisposable
         foreach (var part in work.Previous)
         {
             if (!work.Kana.AsSpan(offset).StartsWith(part.Kana, StringComparison.Ordinal)) break;
-            if (part.Kind == PartKind.Manual)
+            if (part.BeforeChoice != null)
             {
                 Append(start, offset);
                 parts.Add(part);
@@ -162,39 +166,70 @@ public sealed class Converter : IDisposable
 
     void Run()
     {
-        Japanese? japanese = null;
+        WindowsJapanese? japanese = null;
         try
         {
             try
             {
-                japanese = new Japanese();
+                japanese = new WindowsJapanese();
+                // Switching between the two Windows dictionary APIs reopens
+                // their backing data. Warm the one used on the first key last.
+                dictionary.Ready.Wait(100);
                 japanese.Convert("かな");
                 HasJapanese = true;
             }
             catch (Exception) { /* Keep the original kana on PCs without the Japanese language feature. */ }
             languageReady.SetResult(HasJapanese);
-            foreach (var work in queue.GetConsumingEnumerable())
-            {
-                if (work.Cancelled) { work.Result.TrySetCanceled(); continue; }
-                try
-                {
-                    book.Refresh();
-                    var frame = Convert(japanese, work);
-                    if (!work.Cancelled && frame.Parts.Any(p => p.Rankable) && UseContext())
-                    {
-                        work.Preview = frame;
-                        scoring.Add((work, frame));
-                    }
-                    else work.Result.SetResult(frame);
-                }
-                catch (Exception) { work.Result.SetResult(Frame.Literal(work.Kana)); }
-            }
+            foreach (var process in queue.GetConsumingEnumerable()) process(japanese);
         }
         finally
         {
             scoring.CompleteAdding();
             japanese?.Dispose();
         }
+    }
+
+    void Process(WindowsJapanese? japanese, Work work)
+    {
+        if (work.Cancelled) { work.Result.TrySetCanceled(); return; }
+        try
+        {
+            book.Refresh();
+            if (work.Cancelled) { work.Result.TrySetCanceled(); return; }
+            var frame = Convert(japanese, work);
+            if (!work.Cancelled && (!modelReady.Task.IsCompleted || HasModel) &&
+                frame.Parts.Any(p => p.Rankable || Eligible(p, work.Kana.Length)) && UseContext())
+            {
+                work.Preview = frame;
+                _ = Prepare(work, frame);
+            }
+            else work.Result.SetResult(frame);
+        }
+        catch (Exception) { work.Result.SetResult(Frame.Literal(work.Kana)); }
+    }
+
+    // Run Windows lookups between the two workers. A late answer must neither
+    // block the scorer for other sentences nor drop a word from this one.
+    async Task Prepare(Work work, Frame frame)
+    {
+        async Task<Query> Lookup(int start, int end, Part word) =>
+            new(start, end, word, await Candidates(word.Kana).ConfigureAwait(false));
+        try
+        {
+            List<Task<Query>> queries = [];
+            for (int i = 0; i < frame.Parts.Length; i++)
+            {
+                work.Token.ThrowIfCancellationRequested();
+                if (!Eligible(frame.Parts[i], frame.Kana.Length)) continue;
+                var word = frame.Clause(i, out int end);
+                if (word.Kana.Length is < 2 or > 16 || frame.Kana.Length - word.Kana.Length < 2) continue;
+                queries.Add(Lookup(i, end, word));
+            }
+            var ready = await Task.WhenAll(queries).WaitAsync(work.Token).ConfigureAwait(false);
+            scoring.Add((work, frame, [.. ready]));
+        }
+        catch (OperationCanceledException) when (work.Cancelled) { work.Result.TrySetCanceled(); }
+        catch (Exception) { work.Result.TrySetResult(frame); } // Lookup failed or the converter closed.
     }
 
     void Score()
@@ -208,45 +243,118 @@ public sealed class Converter : IDisposable
         catch (Exception) { /* Windows conversion and manual choices stay available. */ }
         modelReady.SetResult(HasModel);
         using (model)
-        foreach (var (work, preview) in scoring.GetConsumingEnumerable())
+        foreach (var (work, preview, queries) in scoring.GetConsumingEnumerable())
         {
             if (work.Cancelled) { work.Result.TrySetCanceled(); continue; }
             var result = preview;
             if (model != null)
             {
-                try { result = Rank(model, preview); }
-                catch (Exception) { /* Use the base conversion on any model error. */ }
+                try { result = Rank(model, preview, work, queries); }
+                catch (Exception) { result = work.Preview ?? preview; }
             }
             work.Result.SetResult(result);
         }
     }
 
-    static Frame Rank(SpellingModel model, Frame frame)
+    static bool Eligible(Part p, int length) => p.Common && p.BeforeChoice == null &&
+        length - p.Kana.Length >= 2 &&
+        p.Value.Length > 0 && p.Value[0] is >= '一' and <= '鿿';
+
+    static Frame Rank(SpellingModel model, Frame preview, Work work, List<Query> queries)
+    {
+        var parts = preview.Parts;
+        // A registered pair of ordinary homophones doesn't need two model
+        // passes if Space also returned every member. Keep names, custom
+        // spellings and incomplete lookups on the personal path.
+        var ordinary = queries.Where(q => q.Word.Rankable && q.Word.Common && q.Word.Forms.All(t =>
+            t.Length == q.Word.Value.Length && t.All(c => c is >= '一' and <= '鿿') &&
+            (t == q.Word.Value || q.Options.Contains(t))))
+            .Select(q => q.Start).ToHashSet();
+        var frame = RankRegistered(model, preview, ordinary, work.Token);
+        work.Preview = frame;
+        if (queries.Count == 0 || work.Cancelled) return frame;
+        List<Slot> slots = [];
+        int at = 0, start = 0;
+        // Keep fixed terms and non-dictionary corrections out of the pass.
+        // Use the original offsets: an earlier registered name may be shorter.
+        queries.RemoveAll(q =>
+        {
+            while (at < q.Start) start += parts[at++].Value.Length;
+            string preferred = parts[q.Start].Pick == frame.Parts[q.Start].Pick ? q.Word.Value : frame.Parts[q.Start].Value;
+            var slot = WindowsCandidates.Homophones(start, q.Word.Value, preferred, q.Options);
+            if (slot == null) return true;
+            slots.Add(slot);
+            return false;
+        });
+        // Rebuild from the original offsets for both the compound preview
+        // and the final sentence, even when a phrase replaces several parts.
+        Frame Apply(int[] picks)
+        {
+            List<Part>? updated = null;
+            for (int i = picks.Length - 1; i >= 0; i--)
+            {
+                var q = queries[i];
+                var choice = slots[i].Candidates[picks[i]];
+                if (choice == (q.End > q.Start + 1 ? q.Word.Value : frame.Parts[q.Start].Value)) continue;
+                updated ??= frame.Parts.ToList();
+                updated.RemoveRange(q.Start, q.End - q.Start);
+                updated.Insert(q.Start, q.Word.WithOptions(q.Options, choice));
+            }
+            return updated != null ? frame with { Parts = updated.ToArray(), Ranked = true } :
+                ordinary.Count > 0 ? frame with { Ranked = true } : frame;
+        }
+        var picks = model.ChooseHomophones(preview.Text, slots, work.Token, partial => work.Preview = Apply(partial));
+        return picks == null ? frame : Apply(picks);
+    }
+
+    static Frame RankRegistered(SpellingModel model, Frame frame, HashSet<int> ordinary, CancellationToken cancellation)
     {
         List<Slot> slots = [];
         List<int> indices = [];
         var text = new StringBuilder();
+        int context = frame.Parts.Where(p => !p.Rankable).Sum(p => p.Value.Count(char.IsLetterOrDigit));
         for (int i = 0; i < frame.Parts.Length; i++)
         {
             var p = frame.Parts[i];
-            if (p.Rankable)
+            if (p.Rankable && !ordinary.Contains(i))
             {
                 // A typed reading may be registered even when Windows chose a different spelling.
                 // Put a registered placeholder at the mask and keep the Windows result as the fallback.
                 var candidates = p.CandidateStart == 0 ? p.Forms : p.Forms[p.CandidateStart..];
-                string source = p.CandidateStart == 0 ? p.Value : candidates[0];
-                slots.Add(new(text.Length, source, candidates));
+                string source = p.Value;
+                if (p.CandidateStart != 0)
+                {
+                    var alias = Romaji.Katakana(p.Kana);
+                    source = candidates.Contains(alias) ? alias : candidates[0];
+                }
+                var slot = new Slot(text.Length, source, candidates);
+                // Names use the same short-text decision as speech. Keep the
+                // IME's isolated homophones and unrelated verbs like しよう.
+                if (!SpellingModel.NameGroup(slot) && (context == 0 || p.CandidateStart != 0 && context < 10))
+                {
+                    text.Append(p.Value);
+                    continue;
+                }
+                slots.Add(slot);
                 indices.Add(i);
                 text.Append(source);
             }
             else text.Append(p.Value);
         }
-        var choices = model.Choose(text.ToString(), slots);
+        if (slots.Count == 0) return frame;
+        var choices = model.Choose(text.ToString(), slots, cancellation);
         if (choices == null) return frame;
         var parts = frame.Parts.ToArray();
+        bool ranked = false;
         for (int i = 0; i < indices.Count; i++)
-            parts[indices[i]] = parts[indices[i]] with { Pick = choices[i] + parts[indices[i]].CandidateStart };
-        return frame with { Parts = parts, Ranked = true };
+        {
+            // A close call stays editable with Space; it must not suppress
+            // confident choices elsewhere in the same sentence.
+            if (choices[i] is not [var pick]) continue;
+            parts[indices[i]] = parts[indices[i]] with { Pick = pick + parts[indices[i]].CandidateStart };
+            ranked = true;
+        }
+        return frame with { Parts = parts, Ranked = ranked };
     }
 
     public void Dispose()

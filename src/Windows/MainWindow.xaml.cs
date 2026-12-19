@@ -13,13 +13,14 @@ public partial class MainWindow : Window
     readonly Composer composer;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(15) };
     int anchor, length;
+    string live = "";
     bool applying, choosing, japaneseMode = true;
     string[] displayed = [];
     int selected = -1;
 
     public MainWindow(Converter engine)
     {
-        composer = new(engine);
+        composer = new(engine, deferLearning: true);
         InitializeComponent();
         var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>();
         if (version != null) Title += " · " + version.InformationalVersion.Split('+')[0];
@@ -62,7 +63,7 @@ public partial class MainWindow : Window
         };
     }
 
-    void ShowHints() => ReadingLine.Text = japaneseMode ? "Space   候補一覧　　↑ ↓   候補　　← →   文節　　Enter   確定" : "英数";
+    void ShowHints() => ReadingLine.Text = japaneseMode ? "← →   文節　　↑ ↓   候補　　Space   候補一覧　　Enter   確定" : "英数";
 
     void SetMode(bool japanese)
     {
@@ -127,16 +128,22 @@ public partial class MainWindow : Window
         {
             Key.Back => '\b', Key.Escape => '\x1b', Key.Return => '\r',
             Key.Tab => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Composer.PreviousClause : Composer.NextClause,
-            Key.Left when choosing && Keyboard.Modifiers == ModifierKeys.None => Composer.Left,
-            Key.Right when choosing && Keyboard.Modifiers == ModifierKeys.None => Composer.Right,
+            Key.Left when Keyboard.Modifiers == ModifierKeys.None => Composer.Left,
+            Key.Right when Keyboard.Modifiers == ModifierKeys.None => Composer.Right,
             Key.Up when choosing && Keyboard.Modifiers == ModifierKeys.None => Composer.Previous,
             Key.Down when choosing && Keyboard.Modifiers == ModifierKeys.None => ' ',
             Key.Space => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Composer.Previous : ' ',
             Key.F6 => Composer.Hiragana, Key.F7 => Composer.Katakana, Key.F10 => Composer.Latin,
             _ => '\0'
         };
-        if (cmd != '\0') { e.Handled = true; Apply(cmd); }
-        else if (e.Key is Key.Left or Key.Right or Key.Home or Key.End or Key.Up or Key.Down or Key.Delete)
+        if (cmd != '\0' && (!composer.Submitted || cmd == '\b'))
+        {
+            Apply(cmd);
+            // Leave cursor movement to the editor for literal text with no target.
+            if (cmd is Composer.Left or Composer.Right && !choosing) Finish();
+            else e.Handled = true;
+        }
+        else if (cmd != '\0' || e.Key is Key.Left or Key.Right or Key.Home or Key.End or Key.Up or Key.Down or Key.Delete)
             Finish();
     }
 
@@ -158,8 +165,10 @@ public partial class MainWindow : Window
                 Pad.Select(anchor, length);
                 Pad.SelectedText = replacement;
             }
+            composer.Confirm();
             anchor += next.Commit.Length;
-            length = next.Live.Length;
+            live = next.Live;
+            length = live.Length;
             int start = anchor + (next.TargetLength > 0 ? next.TargetStart : length);
             if (Pad.SelectionStart != start || Pad.SelectionLength != next.TargetLength)
             {
@@ -175,6 +184,19 @@ public partial class MainWindow : Window
         }
         finally { applying = false; }
         PositionChoices();
+    }
+
+    // WPF renders emoji as monochrome glyphs. Show their intended color
+    // in the picker and send the original Unicode string to the editor.
+    static TextBlock CandidateText(string text)
+    {
+        var label = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis };
+        if (text is "❗" or "❕" or "‼️" or "⁉️")
+        {
+            label.FontFamily = new FontFamily("Segoe UI Symbol");
+            if (text != "❕") label.Foreground = Brushes.IndianRed;
+        }
+        return label;
     }
 
     void RenderChoices(Update state)
@@ -201,7 +223,7 @@ public partial class MainWindow : Window
                 };
                 DockPanel.SetDock(counter, Dock.Right);
                 row.Children.Add(counter);
-                row.Children.Add(new TextBlock { Text = displayed[i], TextTrimming = TextTrimming.CharacterEllipsis });
+                row.Children.Add(CandidateText(displayed[i]));
                 var button = new Button
                 {
                     Content = row, Focusable = false, FontSize = 17, Height = 34,
@@ -219,18 +241,24 @@ public partial class MainWindow : Window
         int count = Math.Min(4, displayed.Length);
         for (int i = 0; i < count; i++)
         {
-            int index = displayed.Length <= count ? i : (selected + i) % displayed.Length;
+            // Keep the first shortcuts in place after choosing a later row.
+            int index = i == count - 1 && selected >= count ? selected : i;
+            var label = CandidateText(displayed[index]);
+            label.MaxWidth = 75;
             var button = new Button
             {
-                Content = new TextBlock { Text = displayed[index], MaxWidth = 75, TextTrimming = TextTrimming.CharacterEllipsis },
+                Content = label,
                 Padding = new Thickness(10,5,10,5), Margin = new Thickness(6,0,0,0),
                 ToolTip = displayed[index], Focusable = false
             };
+            System.Windows.Automation.AutomationProperties.SetName(button, displayed[index]);
             if (index == selected) button.Style = (Style)FindResource("Strong");
             button.Click += (_, _) =>
             {
-                int steps = (index - selected + displayed.Length) % displayed.Length;
-                for (int j = 0; j < steps; j++) Apply(' ');
+                if (index == selected) return;
+                // Open without cycling past the current spelling first.
+                Apply(Composer.Right);
+                Apply((char)(Composer.FirstCandidate + index));
             };
             Choices.Children.Add(button);
         }
@@ -256,14 +284,17 @@ public partial class MainWindow : Window
         CandidatePopup.IsOpen = true;
     }
 
-    void Finish() { if (composer.Active) Apply('\r'); }
+    void Finish() { if (composer.Active) Apply(Composer.Release); }
     void BeforeMouse(object s, MouseButtonEventArgs e) => Finish();
     void LeavePad(object s, KeyboardFocusChangedEventArgs e) => Finish();
     void SelectionMoved(object s, RoutedEventArgs e)
     {
         if (applying || !composer.Active || (!choosing && Pad.SelectionStart == anchor + length && Pad.SelectionLength == 0)) return;
         // An outside edit or caret move accepts the visible text. Never apply a late result there.
+        if (composer.HasLiveCorrections && anchor + length <= Pad.Text.Length &&
+            Pad.Text.AsSpan(anchor, length).SequenceEqual(live)) composer.Confirm(includeLive: true);
         composer.Reset();
+        live = "";
         timer.Stop();
         ShowHints();
         RenderChoices(new("", "", false, "", [], -1));

@@ -8,13 +8,13 @@ namespace HamType;
 public partial class WordsWindow : Window
 {
     readonly ObservableCollection<Row> entries = [];
-    readonly DateTime openedAt;
-    readonly string path;
+    readonly WordBook book;
 
     public sealed class Row
     {
         public string Kana { get; set; } = "";
         public string Forms { get; set; } = "";
+        public string[] Original { get; init; } = [];
     }
 
     public WordsWindow(string? path = null)
@@ -22,12 +22,11 @@ public partial class WordsWindow : Window
         InitializeComponent();
         Icon = Desktop.Face;
         Rows.ItemsSource = entries;
-        this.path = path ?? WordBook.Local;
-        openedAt = File.GetLastWriteTimeUtc(this.path);
+        book = new(path);
         try
         {
-            foreach (var entry in WordBook.Read(this.path))
-                entries.Add(new() { Kana = entry.Reading, Forms = string.Join("、", entry.Forms) });
+            foreach (var entry in book.Read())
+                entries.Add(new() { Kana = entry.Reading, Forms = string.Join("、", entry.Forms), Original = entry.Forms });
         }
         catch (Exception ex) when (WordBook.IsDataError(ex))
         {
@@ -58,10 +57,9 @@ public partial class WordsWindow : Window
         Rows.CommitEdit(DataGridEditingUnit.Row,true);
         try
         {
-            if (openedAt != File.GetLastWriteTimeUtc(path))
-                throw new InvalidDataException("別のウィンドウで更新されました。開き直してください。");
-            WordBook.Save(path, entries.Select(row =>
-                new Entry(row.Kana, row.Forms.Split(['、',','], StringSplitOptions.TrimEntries))));
+            // A voice correction can itself contain commas.
+            book.Save(entries.Select(row => new Entry(row.Kana,
+                row.Forms == string.Join("、", row.Original) ? row.Original : row.Forms.Split(['、',',']))));
             Close();
         }
         catch (Exception ex) when (WordBook.IsDataError(ex))
