@@ -11,6 +11,10 @@ public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateSt
     internal PartKind Kind { get; init; }
     internal bool Common { get; init; }
     internal string? BeforeChoice { get; init; }
+    // Different readings of the same keys are not homophones. Joining them
+    // in the shared dictionary would also affect explicit tan'i and dictation.
+    internal bool ShouldLearn => BeforeChoice != null && BeforeChoice != Value &&
+        !(Kana == "たんに" && (BeforeChoice == "単位" || Value == "単位"));
     internal bool Selectable => Forms.Length > 1 || Kind is PartKind.Word or PartKind.Phrase;
     internal bool HasFullList => CandidateStart == Forms.Length;
     public string Value => Forms[Pick];
@@ -107,10 +111,59 @@ public sealed class Converter : IDisposable
 
     public Task<Frame> ConvertAsync(string kana) => Schedule(kana).Result.Task;
 
+    Part[] Automatic(WindowsJapanese? japanese, string kana)
+    {
+        if (japanese == null) return book.Match([new(kana, kana)]);
+        var words = japanese.Convert(kana);
+        if (!kana.Contains("たんに", StringComparison.Ordinal)) return book.Match(words);
+
+        // Require both word boundaries. Windows may split たん + に before
+        // a verb, but 簡単に and 担任 must keep their original segmentation.
+        char[]? alternate = null;
+        for (int i = 0, at = 0; i < words.Count; i++)
+        {
+            if (words[i].Reading == "たんに" ||
+                words[i].Reading == "たん" && i + 1 < words.Count && words[i + 1].Reading == "に")
+            {
+                alternate ??= kana.ToCharArray();
+                alternate[at + 2] = 'い';
+            }
+            at += words[i].Reading.Length;
+        }
+        if (alternate == null) return book.Match(words);
+
+        // Analyze the whole sentence: even the verb in 単位を取る depends
+        // on the noun. Restore input offsets before dictionary matching and
+        // manual edits. If the second parse crosses a boundary, keep the first.
+        var parsed = japanese.Convert(new string(alternate));
+        for (int i = 0, at = 0; i < parsed.Count; i++)
+        {
+            var word = parsed[i];
+            var original = kana.Substring(at, word.Reading.Length);
+            at += word.Reading.Length;
+            if (original == word.Reading) continue;
+            if (original != "たんに" || word.Reading != "たんい") return book.Match(words);
+            // A plain noun can form a compound (単位時間); a verbal noun
+            // (説明する), verb or adjective can begin a predicate.
+            bool predicate = i + 1 < parsed.Count && parsed[i + 1] is
+                { StartsPhrase: true, Pos: 101 or >= 200 and <= 305 };
+            parsed[i] = word with { Reading = original, Value = predicate ? "単に" : "単位" };
+        }
+        var parts = book.Match(parsed);
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (parts[i] is not { Kana: "たんに", Kind: PartKind.Word or PartKind.Phrase }) continue;
+            // A bound particle requires the noun even if the model prefers
+            // the adverb. Both spellings remain available for manual edits.
+            bool bound = i + 1 < parts.Length && parts[i + 1].Kind == PartKind.Continuation;
+            parts[i] = new("たんに", ["単位", "単に"], parts[i].Value == "単に" ? 1 : 0, bound ? 1 : 0);
+        }
+        return parts;
+    }
+
     Frame Convert(WindowsJapanese? japanese, Work work)
     {
-        Part[] Automatic(string kana) => book.Match(japanese?.Convert(kana) ?? [new(kana, kana)]);
-        var sentence = Automatic(work.Kana);
+        var sentence = Automatic(japanese, work.Kana);
         if (work.Previous == null) return new(work.Kana, sentence);
 
         // Overlay choices on the full analysis. Re-converting the gap between
@@ -129,7 +182,7 @@ public sealed class Converter : IDisposable
             // Only a word crossing a manual boundary requires a new segmentation.
             if (boundaries.TryGetValue(from, out int first) && boundaries.TryGetValue(to, out int last))
                 parts.AddRange(sentence[first..last]);
-            else parts.AddRange(Automatic(work.Kana[from..to]));
+            else parts.AddRange(Automatic(japanese, work.Kana[from..to]));
         }
         int start = 0, offset = 0;
         foreach (var part in work.Previous)

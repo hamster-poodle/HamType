@@ -67,7 +67,7 @@ public static class Romaji
     }
 
     // F10 can recover the original keys up to the last complete syllable.
-    // A cut inside a conversion (東京 → 東) has no corresponding key boundary.
+    // A cut inside a syllable (きゃ → き) has no corresponding key boundary.
     internal static string KeysForPrefix(string raw, string keep, IReadOnlyList<string> latin)
     {
         if (raw.StartsWith(keep, StringComparison.Ordinal)) return keep;

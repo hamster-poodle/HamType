@@ -144,15 +144,15 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             {
                 if (!kana.AsSpan(start).StartsWith(part.Kana.AsSpan(), StringComparison.Ordinal)) break;
                 output.Append(part.Value);
-                if (part.BeforeChoice is { } before && before != part.Value)
+                if (part.BeforeChoice is { } before && part.ShouldLearn)
                     corrections?.Add(new(part.Kana, before, part.Value));
                 start += part.Kana.Length;
             }
             return output.Append(kana.AsSpan(start)).Append(Reading.Tail).Append(Stop).ToString();
         }
 
-        // Delete from the frame the user actually saw, even if a newer result
-        // arrived between the last paint and this key. Keep earlier candidates live.
+        // Edit the reading of the last word in the painted frame, even when a
+        // newer analysis has finished in the meantime. Do not commit the prefix.
         public void Backspace(IReadOnlyList<string> latin)
         {
             if (Stop.Length != 0) { Stop = ""; return; }
@@ -171,26 +171,31 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 return;
             }
 
-            string visible = Override == Katakana ? Reading.Kana : Render();
             string tail = Reading.Tail;
-            int end = tail.Length == 0 ? StringInfo.ParseCombiningCharacters(visible)[^1] : visible.Length - tail.Length;
+            string kana = Reading.Kana;
             if (tail.Length != 0) tail = tail[..^1];
-            int start = 0, written = 0;
+            else if (kana.Length != 0) kana = kana[..StringInfo.ParseCombiningCharacters(kana)[^1]];
+            int start = 0;
             List<Part> parts = [];
             if (Override == 0)
             {
-                foreach (var p in Last.Parts)
+                for (int i = 0; i < Last.Parts.Length;)
                 {
-                    if (!Reading.Kana.AsSpan(start).StartsWith(p.Kana.AsSpan(), StringComparison.Ordinal)) break;
-                    if (written + p.Value.Length > end) break;
-                    parts.Add(p);
-                    written += p.Value.Length;
-                    start += p.Kana.Length;
+                    var word = Last.Clause(i, out int end);
+                    if (!kana.AsSpan(start).StartsWith(word.Kana, StringComparison.Ordinal)) break;
+                    for (; i < end; i++) parts.Add(Last.Parts[i]);
+                    start += word.Kana.Length;
                 }
             }
-            string fragment = visible[written..end];
-            if (fragment.Length > 0) parts.Add(new(fragment, [fragment], 0));
-            string kana = Reading.Kana[..start] + fragment;
+            if (start < kana.Length)
+            {
+                // Retain earlier choices during reanalysis. An unchanged value
+                // never creates a correction in the shared dictionary.
+                for (int i = 0; i < parts.Count; i++)
+                    if (parts[i].BeforeChoice == null) parts[i] = parts[i] with { BeforeChoice = parts[i].Value };
+                string fragment = kana[start..];
+                parts.Add(new(fragment, [fragment], 0));
+            }
             formedKeys = Romaji.KeysForPrefix(Keys, kana, latin);
             Formed = kana.Length;
             Raw = kana + tail;

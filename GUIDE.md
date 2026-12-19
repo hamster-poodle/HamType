@@ -63,7 +63,9 @@
 
 **英数に切り替えると、その時点で日本語が確定します。** 「葵」のあとで英数に切り替え、`hello` と打って日本語に戻し、`desu` と続けると「葵helloです」になります。切り替えの前にEnterを押す必要はありません。
 
-**Backspace** は `tsu` が「つ」になったら1回で「つ」を消します。「東京」なら「東」が残り、入力途中の `ts` なら `t` が残ります。
+**打ち間違いを直す**：変換中の「今日は天気」で **Backspace** を1回押すと、末尾の「き」が消えて「今日はてん」に戻ります。そのまま `shi` と打つと「今日は天使」に変わります。`tsu` の「つ」は1回で消え、子音を入力途中の `ts` なら `t` が残ります。
+
+**単位と単に**：`tanni` で「単位」と「単に」を選べます。続けて打つと文脈に応じて変わります。「たんい」と読みを明示するには `tan'i` と打ちます。
 
 `github`、`GitHub`、`github.com` はそのまま、`GitHubni` は「GitHubに」、`gittohabu` は「GitHub」になります。`https://` から始まるURLでも `.` はピリオドのままです。
 
@@ -111,7 +113,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.10-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.11-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -120,7 +122,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.10-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.11-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）
@@ -137,7 +139,7 @@ HamType is a Japanese input method for **Windows 11 x64** with Japanese language
 
 Press **←** to select the last clause or **→** to select the first. Either key opens the candidate list without changing the text. Use **← / →** or **Shift + Tab / Tab** to move between clauses. Press **↑ / ↓**, **Shift + Space / Space**, or click a spelling to change just that clause. For example, type `aoisantorenrakushiyou`, press **→**, then **↓** to change 青井さんと連絡しよう to 葵さんと連絡しよう. **Enter** commits the whole sentence. **Space** also opens the list and, for a single word, advances one candidate (`aoi`: 青い → 葵). Once the list is open for a single word, both pairs of arrow keys cycle spellings.
 
-Press **半角/全角** (US keyboard: Alt + <kbd>&#96;</kbd>) to commit the Japanese text and type directly in English. Press it again to resume Japanese after the English text. **Backspace** removes one displayed character: `tsu` → つ → empty, 東京 → 東, `ts` → `t`.
+Press **半角/全角** (US keyboard: Alt + <kbd>&#96;</kbd>) to commit the Japanese text and type directly in English. Press it again to resume Japanese after the English text. **Backspace** removes the last kana and reopens the final word: 今日は天気 → 今日はてん. Type `shi` to get 今日は天使. For `tanni`, choose 単位 or 単に, or keep typing to let the context decide.
 
 For supported 64-bit desktop apps, run **Install.cmd** with administrator approval and select HamType with **Win + Space**. Right-click the hamster for settings or the word list.
 

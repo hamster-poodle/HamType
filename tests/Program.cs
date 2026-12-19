@@ -66,6 +66,24 @@ try
         Check(live.Live == expected, $"Live: {live.Live}");
         Check((await Type(".")).Commit == expected + "。", "Punctuation");
     }
+    var unit = await Type("tanni");
+    Check(unit.Live == "単位" && unit.Options.Contains("単に"), "Missing alternate reading");
+    Check((await Type(" ")).Live == "単に" && !session.HasLiveCorrections, "Different readings must not train speech");
+    Check((await Type("\r")).Commit == "単に", "Manual alternate");
+    await Type("tanni");
+    Check((await Type("wotoru")).Live == "単位を取る", "Noun context");
+    session.Reset();
+    await Type("tanni");
+    Check((await Type("setsumeisuru")).Live == "単に説明する", "Adverb context");
+    Check((await Type("  ")).Live == "単位説明する" && !session.HasLiveCorrections, "Reverse alternate");
+    session.Reset();
+    Check((await Type("tan'i")).Live == "単位", "Explicit reading");
+    session.Reset();
+    Check((await Type("kantannisetsumeisuru")).Live == "簡単に説明する", "Respect word boundaries");
+    session.Reset();
+    Check((await Type("tanninn")).Live == "担任", "Respect a longer reading");
+    session.Reset();
+    Console.WriteLine("PASS: TANNI noun, adverb, manual selection and word boundaries");
     var a = await Type("hashi");
     Check(a.Live == "橋" && !a.Choosing, a.Live);
     var chosen = await Type(" ");
@@ -148,7 +166,8 @@ try
         Check((await Type(" ")).Live == alternative.Options[(i + 1) % alternative.Options.Length], "Candidate cycle");
     Check((await Type("   desu")).Live == "葵です", "Manual phrase lost on continued input");
     Check((await Type("\r")).Commit == "葵です", "Manual phrase not committed");
-    Check((await Type("aoi \b")).Live == "" && !session.Active, "Delete selected single kanji");
+    Check((await Type("aoi \b")).Live == "あお" && !session.HasLiveCorrections, "Reopen selected word without learning it");
+    session.Reset();
     speech.Refresh();
     Check(speech.Entries.Single(g => g.Readings.Contains("あおい")).Forms.SequenceEqual(["青い", "葵"]) &&
         speech.FindMatches("葵です").Single().Candidates.SequenceEqual(["青い", "葵"]),
@@ -395,7 +414,7 @@ try
     session.Reset();
     foreach (var (raw, before, after) in new[] {
         ("tsu","つ",""), ("tu","つ",""), ("ts","ts","t"), ("xtsu","っ",""),
-        ("hashi","橋",""), ("hashi ","箸",""), ("toukyou","東京","東"),
+        ("hashi","橋","は"), ("hashi ","箸","は"), ("toukyou","東京","とうきょ"),
         ("kya\u0001","きゃ","き"), ("ttsu\u0001","っつ","っ"), ("nn\u0001","ん",""),
         ("natsu\u0002","ナツ","ナ"), ("tsu\u0003","tsu","ts"),
         ("github","github","githu"), ("github.com","github.com","github.co")
@@ -424,7 +443,26 @@ try
     Check((await Type("\b")).Live == "箸", "lost earlier manual candidate");
     Check((await Type("wotsukattesobawotabeta")).Live == "箸を使ってそばを食べた", "continuation after deletion");
     session.Reset();
-    Console.WriteLine("PASS: Backspace removes one displayed character including つ, 橋, 東京 and literal English");
+    Check((await Type("kyouhatennki")).Live == "今日は天気", "Weather phrase");
+    var editing = await Type("\b");
+    Check(editing.Live == "今日はてん" && editing.Commit == "" && !editing.Pending &&
+          !session.HasLiveCorrections, $"Reopen final word: {editing.Live}");
+    Check((await Type("s")).Live == "今日はてんs", "Partial replacement");
+    Check((await Type("hi")).Live == "今日は天使", "Reconvert after editing");
+    Check((await Type("\r")).Commit == "今日は天使", "Commit edited word");
+    await Type("kyouhatennki");
+    Check((await Type("\b\b")).Live == "今日はて", "Repeated deletion");
+    session.Reset();
+    await Type("tennki");
+    Check((await Type("sh\b")).Live == "天気s" && (await Type("\b")).Live == "天気" &&
+          (await Type("\bshi")).Live == "天使", "Pending letters before reopening the reading");
+    session.Reset();
+    await Type("hashi ");
+    await Type("totennki");
+    Check((await Type("\b")).Live == "箸とてん" && (await Type("shi")).Live == "箸と天使",
+          "Earlier manual choice changed during correction");
+    session.Reset();
+    Console.WriteLine("PASS: Backspace edits the last reading while preserving earlier conversion");
     Check((await Type("nihon\x01\r")).Commit == "にほん","trailing n");
     Check((await Type("HamType\x03\r")).Commit == "HamType", "literal");
     foreach (var (raw, expected) in new[] {
