@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using Hamster.Spelling;
 
 namespace HamType;
 
@@ -130,8 +131,8 @@ public partial class MainWindow : Window
             Key.Tab => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Composer.PreviousClause : Composer.NextClause,
             Key.Left when Keyboard.Modifiers == ModifierKeys.None => Composer.Left,
             Key.Right when Keyboard.Modifiers == ModifierKeys.None => Composer.Right,
-            Key.Up when choosing && Keyboard.Modifiers == ModifierKeys.None => Composer.Previous,
-            Key.Down when choosing && Keyboard.Modifiers == ModifierKeys.None => ' ',
+            Key.Up when Keyboard.Modifiers == ModifierKeys.None => Composer.Up,
+            Key.Down when Keyboard.Modifiers == ModifierKeys.None => Composer.Down,
             Key.Space => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Composer.Previous : ' ',
             Key.F6 => Composer.Hiragana, Key.F7 => Composer.Katakana, Key.F10 => Composer.Latin,
             _ => '\0'
@@ -140,7 +141,7 @@ public partial class MainWindow : Window
         {
             Apply(cmd);
             // Leave cursor movement to the editor for literal text with no target.
-            if (cmd is Composer.Left or Composer.Right && !choosing) Finish();
+            if (cmd is Composer.Left or Composer.Right or Composer.Up or Composer.Down && !choosing) Finish();
             else e.Handled = true;
         }
         else if (cmd != '\0' || e.Key is Key.Left or Key.Right or Key.Home or Key.End or Key.Up or Key.Down or Key.Delete)
@@ -209,9 +210,8 @@ public partial class MainWindow : Window
         if (choosing)
         {
             if (displayed.Length < 2) return;
-            const int rows = 7;
-            int first = Math.Min(selected / rows * rows, Math.Max(0, displayed.Length - rows));
-            for (int i = first; i < Math.Min(first + rows, displayed.Length); ++i)
+            int first = ConversionNavigation.FirstRow(selected, displayed.Length);
+            for (int i = first; i < Math.Min(first + ConversionNavigation.CandidateRows, displayed.Length); ++i)
             {
                 int index = i;
                 var row = new DockPanel();

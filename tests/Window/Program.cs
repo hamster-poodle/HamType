@@ -187,10 +187,34 @@ static class TestWindow
                     editor.Clear();
                     Console.WriteLine("PASS: WPF Backspace, commit on switch, direct English and resume");
                     KeyDown(Key.Left, handled: false);
+                    KeyDown(Key.Up, handled: false);
+                    KeyDown(Key.Down, handled: false);
                     Type("123");
                     KeyDown(Key.Right, handled: false);
-                    await Expect("123");
+                    Type("4");
+                    KeyDown(Key.Up, handled: false);
+                    Type("github.com");
+                    KeyDown(Key.Down, handled: false);
+                    await Expect("1234github.com");
                     editor.Clear();
+                    Type("youchuuigo");
+                    await Expect("要注意語");
+                    KeyDown(Key.Up, handled: false);
+                    await Expect("要注意語");
+                    editor.Clear();
+                    foreach (var (arrow, expected) in new[] { (Key.Up, "アオイ"), (Key.Down, "葵") })
+                    {
+                        Type("aoi");
+                        KeyDown(arrow);
+                        await Target(expected, 0, "青い");
+                        KeyDown(Key.Escape);
+                        Type("aoisantorenrakushiyou");
+                        KeyDown(arrow);
+                        await Target("青井", 0, "葵");
+                        await Expect("青井さんと連絡しよう");
+                        KeyDown(Key.Escape);
+                        await Expect("");
+                    }
                     Type("aoi");
                     await Expect("青い");
                     if (popup.IsOpen) throw new Exception("Unrequested popup");
@@ -212,11 +236,16 @@ static class TestWindow
                     }
                     Selected("葵");
                     KanaFirst(choices, "あおい", "アオイ");
+                    KeyDown(Key.Right);
+                    Selected("葵");
                     KeyDown(Key.Up);
                     Selected("青い");
                     KeyDown(Key.Left);
+                    Selected("青い");
+                    KeyDown(Key.Up);
                     Selected("アオイ");
-                    KeyDown(Key.Right);
+                    KeyDown(Key.Down);
+                    Selected("青い");
                     KeyDown(Key.Down);
                     Selected("葵");
                     Switch(0x1a);
@@ -226,6 +255,8 @@ static class TestWindow
                     Type("desu");
                     KeyDown(Key.Return);
                     await Expect("葵helloです");
+                    KeyDown(Key.Up, handled: false);
+                    KeyDown(Key.Down, handled: false);
                     if (editor.CaretIndex != editor.Text.Length) throw new Exception("Caret not at end of mixed input");
                     editor.Clear();
                     async Task Target(string expected, int start, string candidate)

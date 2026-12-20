@@ -158,10 +158,9 @@ try
         alternative.Options is ["あおい", "アオイ", "青い", "葵", ..] &&
         alternative.Options.Length == alternative.Options.Distinct().Count(),
         "Missing or duplicate dictionary choices for あおい");
-    Check((await Type("\u0006")).Live == "青い", "Single-word Left");
-    Check((await Type("\u0006")).Live == "アオイ" && (await Type("\u0006")).Live == "あおい", "Reach both kana from the original spelling");
-    Check((await Type("\u0006")).Live == alternative.Options[^1], "Left wraps to the last candidate");
-    Check((await Type("\u0007")).Live == "あおい", "Right wraps to the first candidate");
+    foreach (var expected in new[] { "青い", "アオイ", "あおい", alternative.Options[^1] })
+        Focus(await Type(Composer.Up.ToString()), expected, expected, 0);
+    Focus(await Type(Composer.Down.ToString()), "あおい", "あおい", 0);
     for (int i = 0; i < alternative.Options.Length; i++)
         Check((await Type(" ")).Live == alternative.Options[(i + 1) % alternative.Options.Length], "Candidate cycle");
     Check((await Type("   desu")).Live == "葵です", "Manual phrase lost on continued input");
@@ -320,9 +319,26 @@ try
     foreach (var arrow in new[] { Composer.Left, Composer.Right })
     {
         Focus(await Type("aoi" + arrow), "青い", "青い", 0);
-        Focus(await Type(Composer.Right.ToString()), "葵", "葵", 0);
+        Focus(await Type(arrow.ToString()), "青い", "青い", 0);
+        Focus(await Type(" "), "葵", "葵", 0);
+        Focus(await Type(arrow.ToString()), "葵", "葵", 0);
         await Type("\x1b");
     }
+    foreach (var (arrow, expected) in new[] { (Composer.Up, "アオイ"), (Composer.Down, "葵") })
+    {
+        Focus(await Type("aoi" + arrow), expected, expected, 0);
+        session.Reset();
+        Focus(await Type(keys + arrow), original, "青井", 0);
+        session.Reset();
+        var fixedWord = await Type("youchuuigo" + arrow);
+        Check(!fixedWord.Choosing && fixedWord.Live == "要注意語", "Arrow changed a fixed spelling");
+        session.Reset();
+    }
+    Focus(await Type(keys + Composer.Down + Composer.Right + Composer.Up), "青井さんとレンラクしよう", "レンラク", 5);
+    session.Reset();
+    Check((await Type("youchuuigo ")).Live == "ようちゅういご" &&
+        (await Type(Composer.Previous.ToString())).Live == "ヨウチュウイゴ", "Space script cycle without candidates");
+    session.Reset();
     var bridge = await Type("hashi" + Composer.Right);
     Focus(bridge, "橋", "橋", 0);
     Check(bridge.Options is ["はし", "ハシ", "橋", "箸", "端", ..], "Kana must come before registered alternatives");

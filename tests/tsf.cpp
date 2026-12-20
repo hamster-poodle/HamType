@@ -439,7 +439,8 @@ static void test(const wchar_t* path, bool update) {
         return;
     }
     // No wait for the broker, automatic conversion, or initial list before ↓.
-    if (accepts(VK_LEFT, 1) || accepts(VK_RIGHT, 1)) throw std::runtime_error("Captured idle arrows");
+    if (accepts(VK_LEFT, 1) || accepts(VK_RIGHT, 1) || accepts(VK_UP, 1) || accepts(VK_DOWN, 1))
+        throw std::runtime_error("Captured idle arrows");
     type("AOI");
     key(VK_LEFT);
     key(VK_DOWN);
@@ -454,6 +455,15 @@ static void test(const wchar_t* path, bool update) {
     if (window) checkList(window, L"青井", L"葵");
     key(VK_ESCAPE);
     expectCommitted(ctx.Get());
+    for (int arrow : {VK_UP, VK_DOWN}) {
+        type("AOI");
+        key(arrow);
+        auto selected = arrow == VK_UP ? L"アオイ" : L"葵";
+        expect(ctx.Get(), owner, selected);
+        if (window) checkList(window, selected, L"青い");
+        key(VK_ESCAPE);
+        expectCommitted(ctx.Get());
+    }
     if (window) checkList(window, nullptr);
     std::cout << "PASS: immediate Space and arrow, cancellation closes candidates" << std::endl;
     type("TSU");
@@ -491,14 +501,18 @@ static void test(const wchar_t* path, bool update) {
     key(VK_SPACE);
     expect(ctx.Get(), owner, L"葵");
     if (window) checkList(window, L"葵", L"青井", L"あおい", L"アオイ");
+    key(VK_RIGHT);
+    expect(ctx.Get(), owner, L"葵");
     key(VK_UP);
     expect(ctx.Get(), owner, L"青い");
-    key(VK_LEFT);
+    key(VK_UP);
     expect(ctx.Get(), owner, L"アオイ");
+    key(VK_UP);
+    expect(ctx.Get(), owner, L"あおい");
     key(VK_LEFT);
     expect(ctx.Get(), owner, L"あおい");
-    key(VK_RIGHT);
-    key(VK_RIGHT);
+    key(VK_DOWN);
+    key(VK_DOWN);
     key(VK_DOWN);
     expect(ctx.Get(), owner, L"葵");
     type("DESU");
@@ -561,8 +575,16 @@ static void test(const wchar_t* path, bool update) {
     key(VK_ESCAPE);
     expect(ctx.Get(), owner, L"");
     std::cout << "PASS: TENBUNOSAI whole-word selection and TENPUNOSAI continuation" << std::endl;
-    type("AOISANTORENRAKUSHIYOU");
     const auto original = L"青井さんと連絡しよう", corrected = L"葵さんと連絡しよう";
+    for (int arrow : {VK_UP, VK_DOWN}) {
+        type("AOISANTORENRAKUSHIYOU");
+        key(arrow);
+        clause(original, L"青井");
+        if (window) checkList(window, L"青井", L"葵");
+        key(VK_ESCAPE);
+        expect(ctx.Get(), owner, L"");
+    }
+    type("AOISANTORENRAKUSHIYOU");
     expect(ctx.Get(), owner, original);
     key(VK_LEFT);
     clause(original, L"しよう");
@@ -651,9 +673,18 @@ static void test(const wchar_t* path, bool update) {
     expect(ctx.Get(), owner, L"箸を使ってそばを食べた今日はいい天気です。箸github");
     key(VK_OEM_PERIOD);
     type("COM");
-    expect(ctx.Get(), owner, L"箸を使ってそばを食べた今日はいい天気です。箸github.com");
-    key(VK_RETURN);
-    const auto before = text(ctx.Get(), owner);
+    std::wstring before = L"箸を使ってそばを食べた今日はいい天気です。箸github.com";
+    expect(ctx.Get(), owner, before);
+    key(VK_DOWN, 0, false);
+    expectCommitted(ctx.Get());
+    if (!installed) { // Only the isolated dictionary guarantees this fixed form.
+        type("YOUCHUUIGO");
+        before += L"要注意語";
+        expect(ctx.Get(), owner, before);
+        key(VK_UP, 0, false);
+        expectCommitted(ctx.Get());
+    }
+    expect(ctx.Get(), owner, before);
     auto english = [&]() {
         expectCommitted(ctx.Get());
         if (window) checkList(window, nullptr);
@@ -734,6 +765,7 @@ static void test(const wchar_t* path, bool update) {
     key(VK_RETURN);
     expect(ctx.Get(), owner, start + L"箸hello worldです後");
     expectCommitted(ctx.Get());
+    if (accepts(VK_UP, 1) || accepts(VK_DOWN, 1)) throw std::runtime_error("Captured arrows after Enter");
     std::cout << "PASS: external switch while locked, mixed input before existing suffix" << std::endl;
     const auto prefix = start + L"箸hello worldです";
     type("AOISANTORENRAKUSHIYOU");
@@ -755,24 +787,30 @@ static void test(const wchar_t* path, bool update) {
     expect(ctx.Get(), owner, prefix + accepted + L"!東京後");
     key(VK_ESCAPE);
     std::cout << "PASS: IME off restores caret after the sentence, not the selected name" << std::endl;
-    type("123");
+    type("1");
     key(VK_RIGHT, 0, false);
     expectCommitted(ctx.Get());
-    type("HASHI");
-    expect(ctx.Get(), owner, prefix + accepted + L"!123橋後");
-    keyboard[VK_SHIFT] = 0x80;
-    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift down");
-    key(VK_LEFT, 0, false);
-    keyboard[VK_SHIFT] = 0;
-    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift up");
+    type("23");
+    key(VK_UP, 0, false);
     expectCommitted(ctx.Get());
+    auto lead = prefix + accepted + L"!123";
+    for (int arrow : {VK_LEFT, VK_DOWN}) {
+        type("HASHI");
+        lead += L"橋";
+        expect(ctx.Get(), owner, lead + L"後");
+        keyboard[VK_SHIFT] = 0x80;
+        if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift down");
+        key(arrow, 0, false);
+        keyboard[VK_SHIFT] = 0;
+        if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift up");
+        expectCommitted(ctx.Get());
+    }
     if (window) checkList(window, nullptr);
-    std::cout << "PASS: literal text and Shift+Left preserve host cursor movement" << std::endl;
+    std::cout << "PASS: literal text and Shift+arrows preserve host cursor movement" << std::endl;
     // Type at full speed, including the arrow. The Windows-only preview ends
     // in 図る; neither the first selection nor a rapid Enter should freeze it.
     const auto reading = "SHINDOMODERUWOTSUKATTEGAZOUNOSHINDOWOSUITEISHITEKARAJISHINNOSHINDOWOHAKARU";
     const auto sentence = L"深度モデルを使って画像の深度を推定してから地震の震度を測る";
-    const auto lead = prefix + accepted + L"!123橋";
     type(reading);
     auto pressed = GetTickCount64();
     key(VK_LEFT);

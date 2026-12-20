@@ -15,6 +15,8 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
 {
     public const char Poll = '\0', Hiragana = '\x01', Katakana = '\x02', Latin = '\x03', Previous = '\x04';
     public const char PreviousClause = '\x05', Left = '\x06', Right = '\x07', NextClause = '\t';
+    // Unlike Space and Shift+Space, arrows never cycle scripts without a target.
+    public const char Up = '\x10', Down = '\x11';
     // Unlike Enter, releasing the editor must end the composition in this update.
     public const char Release = '\f';
     // The TSF adapter sends an absolute list index for a click, never a sequence of simulated keys.
@@ -265,8 +267,8 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 Right => ConversionKey.Right,
                 NextClause => ConversionKey.NextClause,
                 PreviousClause => ConversionKey.PreviousClause,
-                ' ' => ConversionKey.Space,
-                Previous => ConversionKey.PreviousCandidate,
+                ' ' or Down => ConversionKey.Space,
+                Previous or Up => ConversionKey.PreviousCandidate,
                 _ => throw new ArgumentOutOfRangeException(nameof(key))
             };
             var (next, delta) = ConversionNavigation.Move(Last.Parts, selected, action, static p => p.Selectable);
@@ -302,6 +304,10 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
     Sentence current = new();
     public bool Active => current.Raw.Length > 0 || sealedLines.Count > 0;
     public bool Submitted => current.Raw.Length == 0 && sealedLines is [.., { Entered: true }];
+    // A registered token inside an address (e.g. github.com) isn't a word to edit.
+    public bool PassVerticalArrows => !current.Choosing &&
+        (current.Raw.All(char.IsAsciiDigit) || Romaji.IsAddress(current.Raw, converter.Latin) ||
+         !current.Pending && current.Reading.Tail.Length == 0 && !current.Last.Parts.Any(p => p.Selectable));
     public bool HasCorrections => committedChoices.Count != 0;
     public bool HasLiveCorrections => liveChoices.Count != 0;
 
@@ -395,7 +401,8 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 Schedule(true);
                 current.Override = key;
                 break;
-            case ' ': case Previous: case NextClause: case PreviousClause: case Left: case Right:
+            case Up or Down when PassVerticalArrows: break;
+            case ' ': case Previous: case NextClause: case PreviousClause: case Left: case Right: case Up: case Down:
             case >= FirstCandidate and <= LastCandidate:
                 Schedule(true);
                 current.Collect(converter, 120, key);

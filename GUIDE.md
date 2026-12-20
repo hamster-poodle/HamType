@@ -45,7 +45,7 @@
 | 日本語と英数を切り替える | 半角/全角（英語配列は Alt + <kbd>&#96;</kbd>） |
 | 英数にする／日本語に戻す | 無変換 / 変換、または 英数 / かな |
 | 「、」を入れて続きも文脈に含める | `,` |
-| 直す箇所を選んで候補を開く | ← で最後、→ で最初（Space でも開く） |
+| 表記を変えずに候補を開く | ← で最後、→ で最初 |
 | 前の候補／次の候補を選ぶ | ↑ / ↓（Shift + Space / Space でも選択） |
 | 直す箇所を前後に移す | ← / →（Shift + Tab / Tab でも移動） |
 | ひらがな／カタカナ／元の英字にする | F6 / F7 / F10 |
@@ -53,13 +53,15 @@
 
 **びっくりマーク**：`!` を打つと、直前の文が確定し「！」だけが変換できます。**Space** で「❗」、続けて **↓** で「❕」「‼️」「⁉️」「!」を選べます。**Enter** または次の文字で確定します。`びっくり`、`びっくりまーく`、`かんたんふ` の変換候補にもあります。
 
-**文の一部だけ直す**：`aoisantorenrakushiyou` と打って「青井さんと連絡しよう」と出たら、Space を押さずに **←** で「しよう」、**→** で「青井」を選べます。最初の矢印では候補一覧が開くだけで、表記は変わりません。「青井」を選んで **↓** を押すと「葵さんと連絡しよう」に変わります。候補をクリックしても選べます。
+**文の一部だけ直す**：`aoisantorenrakushiyou` と打って「青井さんと連絡しよう」と出たら、**←** で「しよう」、**→** で「青井」を選べます。変換する箇所が複数あるときは、**↑ / ↓**（**Shift + Space / Space**）も最初の1回は先頭の「青井」の候補を開くだけです。続けて **↓** を押すと「葵さんと連絡しよう」に変わります。候補をクリックしても選べます。
 
 **→** を押すと「葵」→「連絡」→「しよう」→「葵」の順に移り、候補一覧も切り替わります。**←** は逆順です。別の箇所に移っても、選び直した表記は残ります。**Enter** で文全体を確定します。そのまま文字を打つと一覧が閉じ、文末から入力を続けられます。
 
 **ひらがなとカタカナ**は、候補一覧の1行目と2行目です。「青井」のまま一覧を開くと、上から「あおい」「アオイ」「青井」と並びます。**↑** 1回で「アオイ」、もう1回で「あおい」を選べます。
 
-**変換する箇所が1つのとき**は、`aoi` と打って **←** または **→** で「青い」のまま一覧を開けます。**Space** で開くと、次の候補「葵」に変わります。一覧を開いた後は **↑ ↓** に加えて **← →** でも「青井」「蒼い」「碧い」などを選べます。漢字などの候補は要注意語やWindowsの日本語辞書によって変わります。
+**変換する箇所が1つのとき**は、`aoi` と打って「青い」と出たら、**↑**（**Shift + Space**）で「アオイ」、**↓**（**Space**）で「葵」を直接選べます。**← →** で一覧を開くと「青い」のままで、開いた後も左右では表記は変わりません。「青井」「蒼い」「碧い」などの候補は要注意語やWindowsの日本語辞書によって変わります。
+
+入力前や確定後、数字やURLなど変換する箇所がないときは、入力先のアプリでいつもどおり **↑ ↓** を使えます。
 
 **英数に切り替えると、その時点で日本語が確定します。** 「葵」のあとで英数に切り替え、`hello` と打って日本語に戻し、`desu` と続けると「葵helloです」になります。切り替えの前にEnterを押す必要はありません。
 
@@ -73,7 +75,7 @@
 
 ## 要注意語
 
-**Space・矢印・クリックで候補を選び直して確定すると、その語を自動登録します。** たとえば「青井さんと連絡しよう」を「葵さんと連絡しよう」に直すと、読み `あおい` と表記 `青井、葵` が残ります。次からはHamTypeでもKoeTypeでも、文脈に合わせて選びます。
+**Space・↑↓・クリックで候補を選び直して確定すると、その語を自動登録します。** たとえば「青井さんと連絡しよう」を「葵さんと連絡しよう」に直すと、読み `あおい` と表記 `青井、葵` が残ります。次からはHamTypeでもKoeTypeでも、文脈に合わせて選びます。
 
 途中で通った候補、元に戻した語、確定前に消した語、Escで取り消した入力は登録しません。記号・絵文字や、F6・F7・F10による文全体の切り替えも対象外です。登録した組は **要注意語** で編集・削除できます。
 
@@ -115,7 +117,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.13-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.14-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -124,7 +126,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.13-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.14-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）
@@ -139,7 +141,9 @@ Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Stu
 
 HamType is a Japanese input method for **Windows 11 x64** with Japanese language features. [Download the Windows ZIP](README.md), extract everything, then open **HamType.exe** in the `HamType` folder. The editor works without installation. Type `hashi` (橋), then continue with `wotsukattesobawotabeta` **without pressing Space or Enter**. The first character changes to 箸 in 箸を使ってそばを食べた. Press `.` to commit. Copy your text before closing the editor.
 
-Press **←** to select the last clause or **→** to select the first. Either key opens the candidate list without changing the text. Use **← / →** or **Shift + Tab / Tab** to move between clauses. Press **↑ / ↓**, **Shift + Space / Space**, or click a spelling to change just that clause. For example, type `aoisantorenrakushiyou`, press **→**, then **↓** to change 青井さんと連絡しよう to 葵さんと連絡しよう. **Enter** commits the whole sentence. **Space** also opens the list and, for a single word, advances one candidate (`aoi`: 青い → 葵). Once the list is open for a single word, both pairs of arrow keys cycle spellings.
+Press **←** to select the last clause or **→** to select the first. Either key opens the candidate list without changing the text. Use **← / →** or **Shift + Tab / Tab** to move between clauses. Press **↑ / ↓** (**Shift + Space / Space**) or click a spelling to change just that clause. **Enter** commits the whole sentence.
+
+With several clauses, the first **↑** or **↓** opens the list for the first clause without changing its spelling. For example, type `aoisantorenrakushiyou` and press **↓** twice to change 青井さんと連絡しよう to 葵さんと連絡しよう. With a single word, **↑ / ↓** select the previous or next spelling immediately (`aoi`: 青い → アオイ or 葵). **← / →** leave a single word unchanged even when the list is open. Before typing, after committing, or when there is nothing to convert (such as digits or a URL), **↑ / ↓** work as usual in the app.
 
 Press **半角/全角** (US keyboard: Alt + <kbd>&#96;</kbd>) to commit the Japanese text and type directly in English. Press it again to resume Japanese after the English text. **Backspace** removes the last kana and reopens the final word: 今日は天気 → 今日はてん. Type `shi` to get 今日は天使. For `tanni`, choose 単位 or 単に, or keep typing to let the context decide.
 

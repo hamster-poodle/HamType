@@ -72,6 +72,7 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
     size_t sealed = 0;
     bool foreground = true, busy = false;
     bool commitPending = false, choosing = false, pending = false, submitted = false, liveCorrected = false;
+    bool passVertical = false;
     static constexpr UINT CommitMessage = WM_APP + 1;
     static constexpr wchar_t Pass = 0xffff, Flush = 0xfffe, Position = 0xfffd;
 
@@ -131,7 +132,7 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
     void clear() {
         if (timer) KillTimer(timer, 1);
         candidates.close();
-        choosing = pending = submitted = commitPending = liveCorrected = false;
+        choosing = pending = submitted = commitPending = liveCorrected = passVertical = false;
         channel.close();
         target.Reset();
         context.Reset();
@@ -320,7 +321,8 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
         // the composer can decide that (including punctuation in addresses).
         if (key == L'\r' || key == L'!') sealed = shown.size();
         if (key == L'.' || key == L'?') sealed = shown.size() + 1;
-        if (!channel.step(key, reply, key == L' ' && pending && !choosing)) {
+        const bool vertical = key == Channel::Up || key == Channel::Down;
+        if (!channel.step(key, reply, (key == L' ' || vertical) && pending && !choosing)) {
             DIAG(GetLastError());
             liveCorrected = false;
             finishShown(ctx, cookie);
@@ -329,8 +331,11 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
         if (reply.waiting) {
             if (key == L'\f') return finishShown(ctx, cookie);
             if (!key || Channel::choice(key)) {
-                // A pending Left/Right opens selection immediately for the
-                // next Up/Down, even before the broker can supply its range.
+                // Let OnKeyDown pass a literal's arrow through even during broker startup.
+                // A period awaiting conversion may still be a sentence boundary.
+                if (vertical && pending && !choosing && (shown.find_first_not_of(L"0123456789") == std::wstring::npos ||
+                    shown.find(L"://") != std::wstring::npos || (!sealed && shown.find(L'.') != std::wstring::npos)))
+                    return S_OK;
                 if (key) choosing = true;
                 pending = true;
                 SetTimer(timer, 1, 15, nullptr);
@@ -373,6 +378,7 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
         choosing = reply.choosing;
         pending = reply.pending;
         submitted = reply.submitted;
+        passVertical = reply.passVertical;
         liveCorrected = reply.liveCorrected;
         candidates.update(timer, std::move(reply.options), reply.selected);
         if (candidates.active()) position(cookie);
@@ -391,8 +397,9 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
                 case VK_TAB: return GetKeyState(VK_SHIFT) < 0 ? 5 : L'\t';
                 case VK_LEFT: return GetKeyState(VK_SHIFT) >= 0 ? 6 : Flush;
                 case VK_RIGHT: return GetKeyState(VK_SHIFT) >= 0 ? 7 : Flush;
-                case VK_UP: return choosing && GetKeyState(VK_SHIFT) >= 0 ? 4 : Flush;
-                case VK_DOWN: return choosing && GetKeyState(VK_SHIFT) >= 0 ? L' ' : Flush;
+                case VK_UP: case VK_DOWN:
+                    if (GetKeyState(VK_SHIFT) < 0 || (!choosing && passVertical)) return Flush;
+                    return vk == VK_UP ? Channel::Up : Channel::Down;
                 case VK_ESCAPE: return L'\x1b';
                 case VK_RETURN: return L'\r';
                 case VK_SPACE: return GetKeyState(VK_SHIFT) < 0 ? 4 : L' ';
@@ -537,7 +544,7 @@ public:
         } else if (japaneseMode) {
             wchar_t key = mapKey(vk, lp);
             if (key != Pass) *eaten = edit(ctx, key) == S_OK && key != Flush;
-            if (*eaten && !choosing && (vk == VK_LEFT || vk == VK_RIGHT)) {
+            if (*eaten && !choosing && (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_UP || vk == VK_DOWN)) {
                 // No selectable clause (e.g. a URL). Let the host move its caret.
                 finish();
                 *eaten = FALSE;

@@ -121,6 +121,7 @@ static class Broker
                     if (composer.HasCorrections) reply[0] |= 4;
                     if (composer.HasLiveCorrections) reply[0] |= 8;
                     if (composer.Submitted) reply[0] |= 16;
+                    if (composer.PassVerticalArrows) reply[0] |= 32;
                     BitConverter.TryWriteBytes(reply.AsSpan(8), (ushort)result.Live.Length);
                     BitConverter.TryWriteBytes(reply.AsSpan(10), (ushort)(options.Length > 0 ? result.Selected : 0));
                 }

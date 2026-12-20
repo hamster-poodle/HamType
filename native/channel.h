@@ -118,7 +118,7 @@ public:
 
     struct Reply {
         bool waiting = false; // No new broker frame yet; keep the current display.
-        bool pending = false, choosing = false, submitted = false;
+        bool pending = false, choosing = false, submitted = false, passVertical = false;
         bool corrected = false, liveCorrected = false;
         LONG start = 0, length = 0;
         std::wstring committed, live;
@@ -126,8 +126,9 @@ public:
         std::vector<std::wstring> options;
     };
 
+    static constexpr wchar_t Up = L'\x10', Down = L'\x11';
     static bool choice(wchar_t key) {
-        return key == L' ' || key == L'\t' || (key >= 4 && key <= 7) ||
+        return key == L' ' || key == L'\t' || (key >= 4 && key <= 7) || key == Up || key == Down ||
             (key >= 0x100 && key <= 0x13f);
     }
     bool waiting() const { return !queued.empty() || (io && io->active); }
@@ -149,6 +150,7 @@ private:
         result.corrected = (response[0] & 4) != 0;
         result.liveCorrected = (response[0] & 8) != 0;
         result.submitted = (response[0] & 16) != 0;
+        result.passVertical = (response[0] & 32) != 0;
         result.start = response[2];
         result.length = response[3];
         result.selected = response[5];
