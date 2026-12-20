@@ -10,15 +10,15 @@ public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateSt
 {
     internal PartKind Kind { get; init; }
     internal bool Common { get; init; }
+    internal bool InExpression { get; init; }
     internal string? BeforeChoice { get; init; }
     // Different readings of the same keys are not homophones. Joining them
     // in the shared dictionary would also affect explicit tan'i and dictation.
-    internal bool ShouldLearn => BeforeChoice != null && BeforeChoice != Value &&
-        !(Kana == "たんに" && (BeforeChoice == "単位" || Value == "単位"));
+    internal bool ShouldLearn => BeforeChoice != null && WindowsJapanese.CanLearn(Kana, BeforeChoice, Value);
     internal bool Selectable => Forms.Length > 1 || Kind is PartKind.Word or PartKind.Phrase;
     internal bool HasFullList => CandidateStart == Forms.Length;
     public string Value => Forms[Pick];
-    public bool Rankable => BeforeChoice == null && Forms.Length - CandidateStart > 1;
+    public bool Rankable => !InExpression && BeforeChoice == null && Forms.Length - CandidateStart > 1;
 
     internal Part WithOptions(IReadOnlyList<string> options, string selected)
     {
@@ -112,6 +112,23 @@ public sealed class Converter : IDisposable
     public Task<Frame> ConvertAsync(string kana) => Schedule(kana).Result.Task;
 
     Part[] Automatic(WindowsJapanese? japanese, string kana)
+    {
+        var parts = Analyze(japanese, kana);
+        if (!kana.Contains("てんぶ", StringComparison.Ordinal)) return parts;
+
+        // Windows has no 天賦 under this reading. Offer whole-word spellings
+        // even before のさい is typed. Fixed and longer entries already won.
+        for (int i = 0; i < parts.Length; i++)
+        {
+            if (parts[i] is not { Kana: "てんぶ", Selectable: true } word) continue;
+            string value = i + 1 < parts.Length && parts[i + 1].Kana == "てんのう" ? "天武" : word.Value;
+            string[] forms = [.. new[] { value, "天賦", "天部", "天武" }.Concat(word.Forms).Distinct()];
+            parts[i] = new("てんぶ", forms, 0) { Kind = PartKind.Word, InExpression = true };
+        }
+        return parts;
+    }
+
+    Part[] Analyze(WindowsJapanese? japanese, string kana)
     {
         if (japanese == null) return book.Match([new(kana, kana)]);
         var words = japanese.Convert(kana);
@@ -415,5 +432,6 @@ public sealed class Converter : IDisposable
         queue.CompleteAdding();
         if (worker.Join(2000)) queue.Dispose();
         if (scorer.Join(2000)) scoring.Dispose();
+        dictionary.Dispose();
     }
 }

@@ -117,6 +117,7 @@ public sealed class WordBook
                         word.IsNoun ? PartKind.Word : PartKind.Phrase
                 };
             }
+            if (end == i + 1 && words[i].InExpression) best = best with { InExpression = true };
             parts.Add(best);
             i = end;
         }

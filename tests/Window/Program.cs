@@ -228,8 +228,16 @@ static class TestWindow
                     await Expect("葵helloです");
                     if (editor.CaretIndex != editor.Text.Length) throw new Exception("Caret not at end of mixed input");
                     editor.Clear();
-                    void Target(string expected, int start, string candidate)
+                    async Task Target(string expected, int start, string candidate)
                     {
+                        // A preview can already equal the final text while the
+                        // arrow is still queued behind scoring or a list lookup.
+                        // Let the normal dispatcher publish the same request.
+                        long deadline = Environment.TickCount64 + 4000;
+                        if (!popup.IsOpen || choices.Children.Count == 0)
+                            Console.WriteLine($"Waiting for {expected}: selection={editor.SelectedText}, rows={choices.Children.Count}");
+                        while ((!popup.IsOpen || choices.Children.Count == 0) && Environment.TickCount64 < deadline)
+                            await Task.Delay(15);
                         Selected(expected);
                         if (editor.SelectionStart != start || editor.SelectedText != expected ||
                             !choices.Children.OfType<Button>().Any(b => AutomationProperties.GetName(b) == candidate))
@@ -240,36 +248,36 @@ static class TestWindow
                     Type("aoisantorenrakushiyou");
                     await Expect("前青井さんと連絡しよう後");
                     KeyDown(Key.Left);
-                    Target("しよう", 8, "仕様");
+                    await Target("しよう", 8, "仕様");
                     KanaFirst(choices, "しよう", "シヨウ");
                     KeyDown(Key.Escape);
                     await Expect("前後");
                     Type("aoisantorenrakushiyou");
                     await Expect("前青井さんと連絡しよう後");
                     KeyDown(Key.Right);
-                    Target("青井", 1, "葵");
+                    await Target("青井", 1, "葵");
                     KanaFirst(choices, "あおい", "アオイ");
                     var firstBounds = popup.PlacementRectangle;
                     KeyDown(Key.Left);
-                    Target("しよう", 8, "仕様");
+                    await Target("しよう", 8, "仕様");
                     if (popup.PlacementRectangle.X <= firstBounds.X) throw new Exception("Candidate popup did not follow target");
                     KeyDown(Key.Down);
-                    Target("シヨウ", 8, "しよう");
+                    await Target("シヨウ", 8, "しよう");
                     KeyDown(Key.Down);
-                    Target("仕様", 8, "使用");
+                    await Target("仕様", 8, "使用");
                     KeyDown(Key.Up);
                     KeyDown(Key.Up);
-                    Target("しよう", 8, "仕様");
+                    await Target("しよう", 8, "仕様");
                     KeyDown(Key.Left);
-                    Target("連絡", 6, "れんらく");
+                    await Target("連絡", 6, "れんらく");
                     KeyDown(Key.Right);
                     KeyDown(Key.Right);
-                    Target("青井", 1, "葵");
+                    await Target("青井", 1, "葵");
                     choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "葵")
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-                    Target("葵", 1, "葵");
+                    await Target("葵", 1, "葵");
                     KeyDown(Key.Right);
-                    Target("連絡", 5, "れんらく");
+                    await Target("連絡", 5, "れんらく");
                     KeyDown(Key.Left);
                     KeyDown(Key.Return);
                     await Expect("前葵さんと連絡しよう後");
@@ -280,6 +288,17 @@ static class TestWindow
                         throw new Exception("Mode switch and clicked name should share one group");
                     editor.Clear();
                     Console.WriteLine("PASS: WPF direct arrows, moving highlight, name correction and commit before a suffix");
+                    Type("tenbunosai");
+                    await Expect("天賦の才");
+                    KeyDown(Key.Right);
+                    await Target("天賦", 0, "天武");
+                    KanaFirst(choices, "てんぶ", "テンブ");
+                    KeyDown(Key.Right);
+                    await Target("才", 3, "際");
+                    KanaFirst(choices, "さい", "サイ");
+                    KeyDown(Key.Escape);
+                    await Expect("");
+                    Console.WriteLine("PASS: WPF whole-word arrows and candidates for 天賦の才");
                     Type("ko-dekkususugoi!");
                     KeyDown(Key.Space);
                     await Expect("codexすごい❗");
@@ -297,7 +316,7 @@ static class TestWindow
                     await Expect("深度モデル");
                     if (popup.IsOpen) throw new Exception("Automatic choice opened the candidate popup");
                     KeyDown(Key.Space);
-                    Target("深度", 0, "震度");
+                    await Target("深度", 0, "震度");
                     KanaFirst(choices, "しんど", "シンド");
                     choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "震度")
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

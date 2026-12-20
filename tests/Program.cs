@@ -194,6 +194,56 @@ try
             $"Expected {target} at {start} in {text}, got {state.Live} [{state.TargetStart},{state.TargetLength}]");
     }
 
+    // Windows splits てん + ぶ. Corrections learned for those fragments
+    // must not prevent selecting the whole noun or the following 才.
+    Entry[] fragments = [new("てん", ["転", "天", "点", "てん"]), new("ぶ", ["部", "ぶ"]), new("さい", ["際", "才"])];
+    foreach (var rows in new[] { Array.Empty<Entry>(), fragments })
+    {
+        WordBook.Save(local, rows);
+        var whole = await Type("tenbu" + Composer.Right);
+        Focus(whole, whole.Live, whole.Live, 0);
+        Check(whole.Options is ["てんぶ", "テンブ", ..] && whole.Options.Contains("天賦") &&
+            whole.Options.Contains("天部") && whole.Options.Contains("天武"), "Whole noun menu");
+        await Type(((char)(Composer.FirstCandidate + Array.IndexOf(whole.Options, "天賦"))).ToString());
+        Check(!session.HasLiveCorrections && (await Type("nosai\r")).Commit == "天賦の才",
+            "Do not learn alternate readings as homophones");
+        Check(WordBook.Read(local).Length == rows.Length, "Alternate reading changed the shared dictionary");
+        foreach (string raw in new[] { "tenbunosai", "tennbunosai" })
+        {
+            var talent = await Type(raw);
+            Check(talent.Kana == "てんぶのさい" && talent.Live == "天賦の才" && !talent.Choosing,
+                $"{raw} ({rows.Length} entries): {talent.Kana} → {talent.Live}");
+            Check((await Type("\r")).Commit == "天賦の才", "Commit the complete expression");
+        }
+        await Type("tenbu");
+        var head = await Type("nosai ");
+        Focus(head, "天賦の才", "天賦", 0);
+        Check(head.Options is ["てんぶ", "テンブ", "天賦", ..] && head.Options.Contains("天武"),
+            "Keep the typed reading and whole-word alternatives");
+        var warrior = (char)(Composer.FirstCandidate + Array.IndexOf(head.Options, "天武"));
+        Focus(await Type(warrior.ToString()), "天武の才", "天武", 0);
+        Focus(await Type(((char)(Composer.FirstCandidate + head.Selected)).ToString()), "天賦の才", "天賦", 0);
+        var tail = await Type(Composer.Right.ToString());
+        Focus(tail, "天賦の才", "才", 3);
+        Check(tail.Options.Contains("際"), "Missing alternative for さい");
+        var alternateSai = (char)(Composer.FirstCandidate + Array.IndexOf(tail.Options, "際"));
+        Focus(await Type(alternateSai.ToString()), "天賦の際", "際", 3);
+        Check((await Type("wo")).Live == "天賦の際を", "Continuation lost the manual spelling");
+        session.Reset();
+        Check((await Type("tenbunosaiwomotsu.")).Commit == "天賦の才を持つ。", "Reanalysis lost the expression");
+        Check((await Type("tenpunosai\r")).Commit == "天賦の才", "Standard reading");
+        Check((await Type("karenihatenbunosaigaaru.")).Commit == "彼には天賦の才がある。", "Embedded expression");
+        Check((await Type("tenbutennou\r")).Commit == "天武天皇", "Keep the name separate from the expression");
+        Check((await Type("tenmutennou\r")).Commit == "天武天皇", "Emperor's name");
+        Check((await Type("kaitenbunosai\r")).Commit.StartsWith("回転部"), "Split a longer word at てん");
+        Check((await Type("tenbunosainou\r")).Commit.EndsWith("の才能"), "Split a longer word at さい");
+        Check((await Type("fairutenpunosainiha\r")).Commit == "ファイル添付の際には", "Unrelated homophone");
+        Check((await Type("jissainiha\r")).Commit == "実際には", "Partial match inside 実際");
+    }
+    WordBook.Save(local, [..fragments, new("てんぶのさい", ["天部の祭"])]);
+    Check((await Type("tenbunosaiwo\r")).Commit == "天部の祭を", "Explicit reading must win");
+    Console.WriteLine("PASS: 天賦の才 with and without learned fragments, word selection and continuation");
+
     WordBook.Save(local, []);
     const string longKeys = "shindomoderuwotsukattegazounoshindowosuiteishitekarajishinnoshindowohakaru";
     const string longText = "深度モデルを使って画像の深度を推定してから地震の震度を測る";

@@ -1,9 +1,10 @@
-# HamType 0.1.0 Preview 12
+# HamType 0.1.0 Preview 13
 
-- **音声入力とキーボード入力で候補の操作を共通化**しました。← で最後の語、→ で最初の語を選び、Space や ↑ ↓ で表記を変えます。
-- セット版のKoeType Beta 9では、Copilotキーで録音し、もう一度押すと入力欄に文が入ります。Enterを押さずに続きを打てます。Windowsから入力範囲を確認できる欄では、直後に再変換できます。
+- **「天賦の才」** は、通常の `tenpunosai` に加えて `tenbunosai` でも入力できます。`tenbunosaiwomotsu` と続けると「天賦の才を持つ」になります。
+- 「てんぶ」をひとまとまりで選べます。**→** で「天賦」、もう一度 **→** で「才」に移動し、**Space** や **↑ ↓** で表記を変えられます。
+- セット版のKoeType Beta 10では、学習した「際／才」が音声入力の「実際」や「才能」の一部を変えてしまう問題を修正しました。
 
-**[音声入力も使えるセット版（HamType ＋ KoeType）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.12/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.12/HamType-KoeType-Windows-x64.zip.sha256)
+**[音声入力も使えるセット版（HamType ＋ KoeType）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.13/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.13/HamType-KoeType-Windows-x64.zip.sha256)
 
 音声入力は展開したフォルダの `KoeType.exe` で使えます。録音キーは設定で変更できます。音声入力だけなら `Install.cmd` は不要です。
 
@@ -12,7 +13,7 @@
 - **Preview 8以前から更新するとき**は、先に入力中の文を確定します。更新後、使いたいアプリで **Win + Space → HamType** を選び直してください。
 - **Preview 9から先の更新**では、候補を選んでいる途中でも、その文を確定または取り消した後、次の入力から自動で新版に切り替わります。英数モードなら英数のままです。
 
-**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.12/HamType-0.1.0-preview.12-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.12/HamType-0.1.0-preview.12-Windows-x64.zip.sha256)
+**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.13/HamType-0.1.0-preview.13-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.13/HamType-0.1.0-preview.13-Windows-x64.zip.sha256)
 
 Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 10を同梱しています。未署名のプレビュー版のため、Windowsが警告を表示することがあります。`Source code` は開発用です。
 
@@ -28,4 +29,4 @@ Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 1
 
 **削除**は別の入力方式に切り替えてから `Uninstall.cmd` を実行します。設定と辞書は残ります。
 
-[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.12/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.12/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)
+[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.13/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.13/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)
