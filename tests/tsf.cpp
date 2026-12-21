@@ -354,7 +354,15 @@ static void test(const wchar_t* path, bool update) {
     TF_DISPLAYATTRIBUTE attr{};
     REQUIRE(info->GetAttributeInfo(&attr));
     if (!attr.fBoldLine || attr.bAttr != TF_ATTR_TARGET_CONVERTED) throw std::runtime_error("Missing highlight");
+    auto setModifiers = [&] {
+        // Read any pending keyboard-state update before staging the synthetic
+        // key. TSF may pump messages between probing and delivering the key.
+        BYTE previous[256];
+        if (!GetKeyboardState(previous) || !SetKeyboardState(keyboard))
+            throw std::runtime_error("No test thread keyboard state");
+    };
     auto accepts = [&](WPARAM code, LPARAM lp) {
+        setModifiers();
         BOOL eaten = FALSE;
         REQUIRE(installed ? keyboardManager->TestKeyDown(code, lp, &eaten) :
                             host.keys->OnTestKeyDown(ctx.Get(), code, lp, &eaten));
@@ -377,19 +385,20 @@ static void test(const wchar_t* path, bool update) {
             }
             throw std::runtime_error("test key");
         }
+        setModifiers();
         REQUIRE(installed ? keyboardManager->KeyDown(code, lp, &eaten) :
                             host.keys->OnKeyDown(ctx.Get(), code, lp, &eaten));
         if ((eaten != FALSE) != handled) {
-            std::cerr << "unexpected handling of key " << code << std::endl;
+            std::cerr << "unexpected handling of key " << code << " (expected " << handled
+                      << ", shift " << (GetKeyState(VK_SHIFT) < 0) << ", ctrl " << (GetKeyState(VK_CONTROL) < 0)
+                      << ", alt " << (GetKeyState(VK_MENU) < 0)
+                      << ", win " << (GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0) << ')' << std::endl;
             throw std::runtime_error("key");
         }
     };
     auto type = [&](std::string_view keys) { for (char c : keys) key(static_cast<WPARAM>(c)); };
     if (installed && (GetForegroundWindow() != window || GetFocus() != window))
         throw std::runtime_error("Test window lost focus");
-    // Foreground activation can deliver modifier events to the test queue.
-    // Initialize its synthetic keyboard only after those messages have drained.
-    if (!SetKeyboardState(keyboard)) throw std::runtime_error("No test thread keyboard state");
     key(VK_IME_ON);
     if (update) {
         auto publish = [](const char* phase) {
@@ -425,11 +434,15 @@ static void test(const wchar_t* path, bool update) {
         key(VK_IME_ON);
         checkMenu(bar.Get());
         auto missing = publish("invalid");
+        // The period is a sentence boundary even before the new broker has
+        // decoded it. The next word's Down must not escape to the application.
+        type("TSU");
+        key(VK_OEM_PERIOD);
         type("AOI");
-        key(VK_SPACE);
-        expect(ctx.Get(), owner, L"青井です青井", coldStart); // learned before changing generations
         key(VK_DOWN);
-        expect(ctx.Get(), owner, L"青井です葵");
+        expect(ctx.Get(), owner, L"青井ですつ。青井", coldStart); // learned before changing generations
+        key(VK_DOWN);
+        expect(ctx.Get(), owner, L"青井ですつ。葵");
         key(VK_RETURN);
         if (GetModuleHandleA(missing.c_str()) || !GetModuleHandleA(next.c_str()) || host.keys.Get() != sink)
             throw std::runtime_error("Lost key subscription on failed update");
@@ -620,12 +633,10 @@ static void test(const wchar_t* path, bool update) {
     key(VK_SPACE);
     clause(L"葵さんと連絡仕様", L"仕様");
     keyboard[VK_SHIFT] = 0x80;
-    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift down");
     key(VK_SPACE);
     key(VK_SPACE);
     key(VK_TAB);
     keyboard[VK_SHIFT] = 0;
-    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift up");
     clause(corrected, L"連絡");
     key(VK_LEFT);
     type("NE");
@@ -634,11 +645,12 @@ static void test(const wchar_t* path, bool update) {
     key(VK_ESCAPE);
     expect(ctx.Get(), owner, L"");
     std::cout << "PASS: TSF direct arrows, clause selection, wrap, independent corrections and resume" << std::endl;
-    keyboard[VK_SHIFT] = 0x80;
-    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift down");
-    key('1');
-    keyboard[VK_SHIFT] = 0;
-    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift up");
+    auto shifted = [&](WPARAM vk) {
+        keyboard[VK_SHIFT] = 0x80;
+        key(vk);
+        keyboard[VK_SHIFT] = 0;
+    };
+    shifted('1');
     expect(ctx.Get(), owner, L"！");
     key(VK_SPACE);
     clause(L"❗", L"❗");
@@ -650,6 +662,27 @@ static void test(const wchar_t* path, bool update) {
     expect(ctx.Get(), owner, L"");
     expectCommitted(ctx.Get());
     std::cout << "PASS: TSF Shift+1, red exclamation, emoji selection and Backspace" << std::endl;
+    for (wchar_t mark : std::wstring_view(L"！。？、")) {
+        type("SHASHINWOMITA");
+        switch (mark) {
+            case L'！': shifted('1'); break;
+            case L'。': key(VK_OEM_PERIOD); break;
+            case L'？': shifted(VK_OEM_2); break;
+            case L'、': key(VK_OEM_COMMA); break;
+        }
+        auto initial = std::wstring(L"写真を見た") + mark;
+        if (mark == L'！') expect(ctx.Get(), owner, initial);
+        key(VK_LEFT);
+        clause(initial.c_str(), L"見た");
+        if (window) checkList(window, L"見た", L"みた", L"みた", L"ミタ");
+        key(VK_UP);
+        key(VK_UP);
+        clause((std::wstring(L"写真をみた") + mark).c_str(), L"みた");
+        key(VK_ESCAPE);
+        expect(ctx.Get(), owner, L"");
+        expectCommitted(ctx.Get());
+    }
+    std::cout << "PASS: TSF edit the last word after ! . ? and comma, preserve punctuation and cancel" << std::endl;
     type("HASHI");
     expect(ctx.Get(), owner, L"橋");
     type("WOTSUKATTESOBAWOTABETA");
@@ -716,10 +749,8 @@ static void test(const wchar_t* path, bool update) {
     expect(ctx.Get(), owner, mixed + L"ん");
     key(VK_IME_ON);
     keyboard[VK_MENU] = 0x80;
-    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Alt down");
     key(VK_OEM_3, (1L << 29) | (0x29 << 16));
     keyboard[VK_MENU] = 0;
-    if (!SetKeyboardState(keyboard)) throw std::runtime_error("Alt up");
     english();
     key(VK_DBE_HIRAGANA);
     type("TSU");
@@ -799,10 +830,8 @@ static void test(const wchar_t* path, bool update) {
         lead += L"橋";
         expect(ctx.Get(), owner, lead + L"後");
         keyboard[VK_SHIFT] = 0x80;
-        if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift down");
         key(arrow, 0, false);
         keyboard[VK_SHIFT] = 0;
-        if (!SetKeyboardState(keyboard)) throw std::runtime_error("Shift up");
         expectCommitted(ctx.Get());
     }
     if (window) checkList(window, nullptr);
@@ -840,6 +869,23 @@ static void test(const wchar_t* path, bool update) {
         key(VK_ESCAPE);
         expect(ctx.Get(), owner, lead + sentence + sentence + L"後");
         std::cout << "PASS: immediate focus change after Enter, no late edits or duplicate input" << std::endl;
+        type("SHASHINWOMITA");
+        shifted('1');
+        key(VK_LEFT);
+        key(VK_UP);
+        key(VK_UP);
+        auto correctedEnd = lead + sentence + sentence + L"写真をみた！";
+        clause((correctedEnd + L"後").c_str(), L"みた");
+        type("TSU");
+        key(VK_ESCAPE);
+        expect(ctx.Get(), owner, correctedEnd + L"後");
+        expectCommitted(ctx.Get());
+        // Let the broker process the accepted correction before its job closes.
+        type("TOUKYOU");
+        expect(ctx.Get(), owner, correctedEnd + L"東京後");
+        key(VK_ESCAPE);
+        expect(ctx.Get(), owner, correctedEnd + L"後");
+        std::cout << "PASS: TSF keep the corrected sentence before a suffix when canceling the next input" << std::endl;
         REQUIRE(tip->Deactivate());
         ComPtr<ITfLangBarItem> item;
         if (bar->GetItem(GUID_LBI_INPUTMODE, &item) == S_OK && item)

@@ -12,6 +12,17 @@ using System.Windows.Threading;
 
 static class TestWindow
 {
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern bool SetKeyboardState(byte[] state);
+
+    // A routed key must not inherit modifiers held on the desktop.
+    sealed class TestKeyboard() : KeyboardDevice(InputManager.Current)
+    {
+        public bool Shift;
+        protected override KeyStates GetKeyStatesFromSystem(Key key) =>
+            key == Key.LeftShift && Shift ? KeyStates.Down : KeyStates.None;
+    }
+
     static void CheckUpdate(string root, string dll)
     {
         string target = Directory.CreateDirectory(Path.Combine(root, "installed")).FullName;
@@ -126,6 +137,7 @@ static class TestWindow
             int success = 1;
             window.ContentRendered += async (_, _) =>
             {
+                var keyboard = new TestKeyboard();
                 void Type(string keys, bool direct = false)
                 {
                     foreach (var key in keys)
@@ -142,15 +154,18 @@ static class TestWindow
                         }
                     }
                 }
-                void KeyDown(Key key, bool handled = true)
+                void KeyDown(Key key, bool handled = true, bool shift = false)
                 {
-                    var input = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(editor), 0, key)
+                    keyboard.Shift = shift;
+                    var input = new KeyEventArgs(keyboard, PresentationSource.FromVisual(editor), 0, key)
                         { RoutedEvent = Keyboard.PreviewKeyDownEvent };
                     editor.RaiseEvent(input);
                     if (input.Handled != handled) throw new Exception($"Unexpected handling of {key}");
                 }
                 void Switch(int vk, bool alt = false)
                 {
+                    // Mode switches are native messages, outside the routed keyboard.
+                    if (!SetKeyboardState(new byte[256])) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
                     var msg = new MSG { hwnd = new WindowInteropHelper(window).Handle,
                         message = alt ? 0x104 : 0x100, wParam = vk, lParam = alt ? 0x20290001 : 1 };
                     if (!ComponentDispatcher.RaiseThreadMessage(ref msg)) throw new Exception($"Unhandled switch {vk:X}");
@@ -330,10 +345,40 @@ static class TestWindow
                     KeyDown(Key.Escape);
                     await Expect("");
                     Console.WriteLine("PASS: WPF whole-word arrows and candidates for 天賦の才");
+                    editor.Text = "前後";
+                    editor.Select(1, 0);
+                    Type("shitemita");
+                    KeyDown(Key.Left);
+                    await Target("みた", 3, "見た");
+                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "見た")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Type("!");
+                    await Expect("前して見た！後");
+                    KeyDown(Key.Left);
+                    await Target("見た", 3, "みた");
+                    KanaFirst(choices, "みた", "ミタ");
+                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "みた")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Target("みた", 3, "見た");
+                    KeyDown(Key.Return);
+                    await Expect("前してみた！後");
+                    if (popup.IsOpen || editor.SelectionLength != 0 || editor.CaretIndex != editor.Text.Length - 1)
+                        throw new Exception("Commit did not restore the caret just after the punctuation");
+                    await converter.ConvertAsync("みた");
+                    if (WordBook.Read(wordFile).Any(w => w.Reading == "みた"))
+                        throw new Exception("Learned a spelling reverted after typing punctuation");
+                    editor.Clear();
+                    Console.WriteLine("PASS: WPF して見た！ → してみた！ before a suffix without learning a reverted choice");
                     Type("ko-dekkususugoi!");
                     KeyDown(Key.Space);
                     await Expect("codexすごい❗");
                     Selected("❗");
+                    KeyDown(Key.Space, shift: true);
+                    Selected("！");
+                    KeyDown(Key.Space, shift: true);
+                    Selected("!");
+                    KeyDown(Key.Space);
+                    Selected("！");
                     choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "‼️")
                         .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Selected("‼️");
@@ -342,6 +387,20 @@ static class TestWindow
                     if (popup.IsOpen || editor.SelectionLength != 0 || editor.CaretIndex != editor.Text.Length)
                         throw new Exception("Emoji selection left the popup open or caret inside a sequence");
                     editor.Clear();
+                    Type("shashinwomita!");
+                    await Expect("写真を見た！");
+                    shortcuts.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "❗")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Target("❗", 5, "！");
+                    KeyDown(Key.Left);
+                    await Target("見た", 3, "みた");
+                    KeyDown(Key.Up);
+                    KeyDown(Key.Up);
+                    await Expect("写真をみた❗");
+                    KeyDown(Key.Back);
+                    await Expect("写真をみた");
+                    KeyDown(Key.Escape);
+                    await Expect("");
                     Console.WriteLine("PASS: WPF exclamation conversion, click and emoji commit");
                     Type("shindomoderu");
                     await Expect("深度モデル");

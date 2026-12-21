@@ -120,7 +120,8 @@ public partial class MainWindow : Window
     void KeyPressed(object sender, KeyEventArgs e)
     {
         if (!composer.Active) return;
-        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) != 0)
+        var modifiers = e.KeyboardDevice.Modifiers;
+        if ((modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) != 0)
         {
             if (e.Key is not (Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt)) Finish();
             return;
@@ -128,12 +129,12 @@ public partial class MainWindow : Window
         char cmd = e.Key switch
         {
             Key.Back => '\b', Key.Escape => '\x1b', Key.Return => '\r',
-            Key.Tab => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Composer.PreviousClause : Composer.NextClause,
-            Key.Left when Keyboard.Modifiers == ModifierKeys.None => Composer.Left,
-            Key.Right when Keyboard.Modifiers == ModifierKeys.None => Composer.Right,
-            Key.Up when Keyboard.Modifiers == ModifierKeys.None => Composer.Up,
-            Key.Down when Keyboard.Modifiers == ModifierKeys.None => Composer.Down,
-            Key.Space => Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? Composer.Previous : ' ',
+            Key.Tab => modifiers.HasFlag(ModifierKeys.Shift) ? Composer.PreviousClause : Composer.NextClause,
+            Key.Left when modifiers == ModifierKeys.None => Composer.Left,
+            Key.Right when modifiers == ModifierKeys.None => Composer.Right,
+            Key.Up when modifiers == ModifierKeys.None => Composer.Up,
+            Key.Down when modifiers == ModifierKeys.None => Composer.Down,
+            Key.Space => modifiers.HasFlag(ModifierKeys.Shift) ? Composer.Previous : ' ',
             Key.F6 => Composer.Hiragana, Key.F7 => Composer.Katakana, Key.F10 => Composer.Latin,
             _ => '\0'
         };
@@ -255,10 +256,7 @@ public partial class MainWindow : Window
             if (index == selected) button.Style = (Style)FindResource("Strong");
             button.Click += (_, _) =>
             {
-                if (index == selected) return;
-                // Open without cycling past the current spelling first.
-                Apply(Composer.Right);
-                Apply((char)(Composer.FirstCandidate + index));
+                if (index != selected) Apply((char)(Composer.FirstCandidate + index));
             };
             Choices.Children.Add(button);
         }

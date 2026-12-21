@@ -33,7 +33,13 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         public Frame Last = new("", []);
         bool provisional;
         public Converter.Work? Job;
+        // Keep trailing punctuation out of the reading and its asynchronous analysis.
         public string Stop = "";
+        public bool HasText => Raw.Length != 0 || Stop.Length != 0;
+        static readonly string[] marks = WindowsCandidates.Exclamations;
+        int MarkIndex => Stop.Length == 0 ? -1 : Array.FindIndex(marks, m => Stop.EndsWith(m, StringComparison.Ordinal));
+        public bool HasMark => MarkIndex >= 0;
+        bool choosingMark;
         public bool Entered;
         public char Override;
         int selected = -1, targetEnd;
@@ -43,18 +49,35 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         Task<IReadOnlyList<string>>? candidates;
         int firstStep;
         public bool Pending => Job != null || candidates != null;
-        public bool Choosing => !continuing && (target != null || requests.Count != 0);
+        public bool Choosing => choosingMark || !continuing && (target != null || requests.Count != 0);
         public bool WaitingForChoice => requests.Count != 0 || candidates != null;
         public long ChoiceStarted { get; private set; }
 
-        public static Sentence Exclamation()
+        // Space can edit ! immediately, even while a word choice is still queued.
+        // Horizontal arrows always enter the text when there is a word to edit.
+        public bool TryChooseMark(char key)
         {
-            var forms = WindowsCandidates.Exclamations;
-            return new()
+            if (Choosing && !choosingMark) return false;
+            int index = MarkIndex;
+            if (index < 0) return false;
+            if (Raw.Length != 0 && key is Left or Right or NextClause or PreviousClause)
             {
-                Raw = "!", Reading = new("!", ""),
-                Last = new("!", [new("!", forms, 0, forms.Length)])
+                choosingMark = false;
+                return false;
+            }
+            int pick = key switch
+            {
+                ' ' or Down => ConversionNavigation.Cycle(index, marks.Length, 1),
+                Previous or Up => ConversionNavigation.Cycle(index, marks.Length, -1),
+                >= FirstCandidate and <= LastCandidate => key - FirstCandidate,
+                _ => index
             };
+            if (pick >= 0 && pick < marks.Length)
+            {
+                Stop = Stop[..^marks[index].Length] + marks[pick];
+                choosingMark = true;
+            }
+            return true;
         }
 
         public void Schedule(Converter converter)
@@ -105,6 +128,9 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 // spend a fresh wait budget for each key behind the same job.
                 if (!WaitingForChoice) ChoiceStarted = Environment.TickCount64;
                 else deadline = 0;
+                // The editor's one-click shortcuts select a row before the menu opens.
+                if (request is >= FirstCandidate and <= LastCandidate && !Choosing)
+                    requests.Enqueue((Right, Reading.Kana));
                 requests.Enqueue((request, Reading.Kana));
                 continuing = false;
             }
@@ -156,7 +182,12 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         // newer analysis has finished in the meantime. Do not commit the prefix.
         public void Backspace(IReadOnlyList<string> latin)
         {
-            if (Stop.Length != 0) { Stop = ""; return; }
+            if (Stop.Length != 0)
+            {
+                LeaveChoices(extend: true);
+                Stop = Stop[..StringInfo.ParseCombiningCharacters(Stop)[^1]];
+                return;
+            }
             LeaveChoices();
             Job?.Cancel();
             Job = null;
@@ -206,6 +237,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
 
         public void LeaveChoices(bool extend = false)
         {
+            choosingMark = false;
             if (extend && WaitingForChoice)
             {
                 // Echo new kana now, but keep a queued manual pick ahead of
@@ -221,8 +253,13 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             selected = -1;
         }
 
-        public (Part? Choice, int Start, int Length) Choice(int prefix)
+        public (Part? Choice, int Start, int Length) Choice(int prefix, int end)
         {
+            if (choosingMark || !Choosing && HasMark)
+            {
+                var mark = new Part("!", marks, MarkIndex, marks.Length);
+                return choosingMark ? (mark, end - mark.Value.Length, mark.Value.Length) : (mark, 0, 0);
+            }
             if (continuing || Last.Kana != Reading.Kana || Override != 0) return default;
             if (target == null)
             {
@@ -274,7 +311,8 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             var (next, delta) = ConversionNavigation.Move(Last.Parts, selected, action, static p => p.Selectable);
             if (next < 0)
             {
-                if (key is ' ' or Previous)
+                if (!continuing && HasMark && key is Left or Right or NextClause or PreviousClause) choosingMark = true;
+                else if (key is ' ' or Previous)
                     Override = Override switch { Hiragana => Katakana, Katakana => '\0', _ => Hiragana };
                 return;
             }
@@ -302,10 +340,10 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
     readonly List<Sentence> sealedLines = [];
     readonly List<ManualCorrection> committedChoices = [], liveChoices = [];
     Sentence current = new();
-    public bool Active => current.Raw.Length > 0 || sealedLines.Count > 0;
-    public bool Submitted => current.Raw.Length == 0 && sealedLines is [.., { Entered: true }];
+    public bool Active => current.HasText || sealedLines.Count > 0;
+    public bool Submitted => !current.HasText && sealedLines is [.., { Entered: true }];
     // A registered token inside an address (e.g. github.com) isn't a word to edit.
-    public bool PassVerticalArrows => !current.Choosing &&
+    public bool PassVerticalArrows => !current.Choosing && !current.HasMark &&
         (current.Raw.All(char.IsAsciiDigit) || Romaji.IsAddress(current.Raw, converter.Latin) ||
          !current.Pending && current.Reading.Tail.Length == 0 && !current.Last.Parts.Any(p => p.Selectable));
     public bool HasCorrections => committedChoices.Count != 0;
@@ -333,10 +371,9 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         s.Schedule(converter);
     }
 
-    void Seal(string stop)
+    void Seal()
     {
         Schedule(true);
-        current.Stop = stop;
         sealedLines.Add(current);
         current = new();
     }
@@ -363,7 +400,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 current = new();
                 break;
             case '\b':
-                if (current.Raw.Length == 0)
+                if (!current.HasText)
                 {
                     if (sealedLines.Count == 0) break;
                     if (sealedLines[^1].Entered)
@@ -372,29 +409,24 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                         // sentence already accepted by Enter for conversion.
                         var last = sealedLines[^1];
                         last.Backspace(converter.Latin);
-                        if (last.Raw.Length == 0) sealedLines.RemoveAt(sealedLines.Count - 1);
+                        if (!last.HasText) sealedLines.RemoveAt(sealedLines.Count - 1);
                         break;
                     }
-                    // A just-typed punctuation mark may still be waiting for scoring.
+                    // The preceding sentence may still be waiting for scoring.
                     current = sealedLines[^1];
                     sealedLines.RemoveAt(sealedLines.Count - 1);
                 }
                 current.Backspace(converter.Latin);
                 break;
             case '\r': case Release:
-                if (current.Raw.Length > 0) Seal("");
+                if (current.HasText) Seal();
                 foreach (var line in sealedLines) line.Entered = true;
                 break;
-            case '!':
-                if (Romaji.IsAddress(current.Raw + key, converter.Latin)) goto default;
-                // Finish the preceding sentence, but leave just the mark
-                // selectable. Space must work even before scoring finishes.
-                if (current.Raw.Length > 0) Seal("");
-                current = Sentence.Exclamation();
-                break;
-            case '.': case '?':
-                if (Romaji.IsAddress(current.Raw + key, converter.Latin)) goto default;
-                Seal(key == '.' ? "。" : "？");
+            case '.': case '?': case '!': case ',':
+                if (current.Stop.Length == 0 && Romaji.IsAddress(current.Raw + key, converter.Latin)) goto default;
+                current.LeaveChoices(extend: true);
+                Schedule(true);
+                current.Stop += key switch { '.' => "。", '?' => "？", '!' => "！", _ => "、" };
                 break;
             case Hiragana: case Katakana: case Latin:
                 current.LeaveChoices();
@@ -404,13 +436,20 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             case Up or Down when PassVerticalArrows: break;
             case ' ': case Previous: case NextClause: case PreviousClause: case Left: case Right: case Up: case Down:
             case >= FirstCandidate and <= LastCandidate:
+                if (current.TryChooseMark(key)) break;
                 Schedule(true);
                 current.Collect(converter, 120, key);
                 break;
             default:
                 if (key < ' ' || key > '~') throw new ArgumentOutOfRangeException(nameof(key));
-                if (current.Raw == "!" || current.Reading.Kana.Length >= 72) Seal("");
+                if (current.Stop.Any(c => c != '、') || current.Reading.Kana.Length >= 72) Seal();
                 current.LeaveChoices(extend: true);
+                // A comma belongs to the same context once typing continues.
+                if (current.Stop.Length != 0)
+                {
+                    current.Raw += new string(',', current.Stop.Length);
+                    current.Stop = "";
+                }
                 current.Raw += key;
                 current.Override = '\0';
                 Schedule(false);
@@ -418,8 +457,8 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         }
 
         StringBuilder committed = new(), live = new();
-        // A punctuation key creates a boundary, not a pause. Type the next sentence while the
-        // previous one is still being scored; commit only a contiguous prefix, in input order.
+        // Starting the next sentence seals the previous one. Commit only a
+        // contiguous prefix, in input order, even when scoring finishes late.
         // One synchronous budget, including a buffered first choice. If the
         // model is running, an expired budget yields Pending, not a commit of
         // a partial score. The next key or poll drains the same sealed prefix.
@@ -433,21 +472,21 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         {
             var line = sealedLines[0];
             line.Collect(converter, (int)Math.Clamp(deadline - Environment.TickCount64, 0L, commitWait));
-            if (line.Pending && key != Release &&
-                (line.Entered ? line.Override == 0 && (converter.HasModel || line.WaitingForChoice)
-                              : sealedLines.Count < 4)) break;
+            if (line.Pending && key != Release && (line.WaitingForChoice ||
+                (line.Entered ? line.Override == 0 && converter.HasModel : sealedLines.Count < 4))) break;
             line.Job?.Cancel();
             committed.Append(line.Render(committedChoices));
             sealedLines.RemoveAt(0);
         }
         liveChoices.Clear();
         foreach (var line in sealedLines) live.Append(line.Render(liveChoices));
-        var (choice, start, length) = current.Choice(live.Length);
-        if (length == 0) start = live.Length;
+        int prefix = live.Length;
         live.Append(current.Render(liveChoices));
+        var (choice, start, length) = current.Choice(prefix, live.Length);
+        if (length == 0) start = prefix;
         if (!deferLearning) Confirm();
         return new(committed.ToString(), live.ToString(), current.Pending || sealedLines.Count > 0,
-            current.Reading.Kana + current.Reading.Tail, choice?.Forms ?? [], choice?.Pick ?? -1, start, length,
+            current.Reading.Kana + current.Reading.Tail + current.Stop, choice?.Forms ?? [], choice?.Pick ?? -1, start, length,
             current.Choosing);
     }
 

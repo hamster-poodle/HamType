@@ -315,12 +315,10 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
             CHECK_HR(begin(ctx,cookie,range.Get()));
         }
         Channel::Reply reply;
-        // Esc cancels only the current sentence. A preceding Enter or stop
-        // may still be queued, in flight, or waiting for the same choice.
-        // Remember the preview boundary, not the spelling to commit: only
-        // the composer can decide that (including punctuation in addresses).
-        if (key == L'\r' || key == L'!') sealed = shown.size();
-        if (key == L'.' || key == L'?') sealed = shown.size() + 1;
+        // A trailing mark still belongs to the editable sentence. If earlier
+        // keys are in flight, only the composer knows whether a new one began.
+        const bool resolvingEscape = key == L'\x1b' && (channel.waiting() || (pending && choosing));
+        if (key == L'\r') sealed = shown.size();
         const bool vertical = key == Channel::Up || key == Channel::Down;
         if (!channel.step(key, reply, (key == L' ' || vertical) && pending && !choosing)) {
             DIAG(GetLastError());
@@ -331,10 +329,10 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
         if (reply.waiting) {
             if (key == L'\f') return finishShown(ctx, cookie);
             if (!key || Channel::choice(key)) {
-                // Let OnKeyDown pass a literal's arrow through even during broker startup.
-                // A period awaiting conversion may still be a sentence boundary.
+                // A raw period can separate two Japanese sentences. Only the
+                // broker can identify a bare domain from the registered words.
                 if (vertical && pending && !choosing && (shown.find_first_not_of(L"0123456789") == std::wstring::npos ||
-                    shown.find(L"://") != std::wstring::npos || (!sealed && shown.find(L'.') != std::wstring::npos)))
+                    shown.find(L"://") != std::wstring::npos))
                     return S_OK;
                 if (key) choosing = true;
                 pending = true;
@@ -344,7 +342,7 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
             if (key == L'\x1b') {
                 // With no earlier work, end immediately and drop the pipe.
                 // Otherwise let the FIFO deliver the seal and Esc in order.
-                if (sealed || channel.hasCommit()) {
+                if (sealed || resolvingEscape || channel.hasCommit()) {
                     reply.live = shown.substr(0, sealed ? sealed : shown.size());
                     reply.pending = true;
                 }

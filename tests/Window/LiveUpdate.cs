@@ -58,8 +58,11 @@ static class LiveUpdate
                 if (!native.WaitForExit(generation * 2)) { native.Kill(); native.WaitForExit(); throw new TimeoutException("TSF test"); }
                 if (native.ExitCode != 0) throw new Exception("TSF test failed");
             }
-            if (WordBook.Read(words).Single(w => w.Reading == "あおい").Forms is not ["青井", "葵"])
+            var learned = WordBook.Read(words);
+            if (learned.Single(w => w.Reading == "あおい").Forms is not ["青井", "葵"])
                 throw new Exception("TSF learned a canceled preview or missed the IME-off commit");
+            if (learned.Single(w => w.Reading == "みた").Forms is not ["見た", "みた"])
+                throw new Exception("TSF did not learn the corrected word separately from the punctuation");
             WordBook.Save(words, WordBook.Examples);
             string initial = Setup.PrepareInput(target);
             child.Start();

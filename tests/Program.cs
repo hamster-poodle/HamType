@@ -24,14 +24,14 @@ try
     Check(await engine.Ready, $"Missing Windows IME ({engine.HasJapanese}) or model ({engine.HasModel})");
     using var session = new Composer(engine);
 
-    async Task<Update> Settle(Update state)
+    async Task<Update> Settle(Update state, Composer? owner = null)
     {
         long deadline = Environment.TickCount64 + 4000;
         string output = state.Commit;
         while (state.Pending && Environment.TickCount64 < deadline)
         {
             await Task.Delay(2);
-            state = session.Step(Composer.Poll);
+            state = (owner ?? session).Step(Composer.Poll);
             output += state.Commit;
         }
         Check(!state.Pending, "Unfinished conversion");
@@ -64,7 +64,10 @@ try
         Check(result.Text == expected && result.Ranked == rated, "Unexpected conversion");
         var live = await Type(raw);
         Check(live.Live == expected, $"Live: {live.Live}");
-        Check((await Type(".")).Commit == expected + "。", "Punctuation");
+        var punctuated = await Type(".");
+        Check(punctuated.Commit == "" && punctuated.Live == expected + "。" && session.Active && !session.Submitted,
+            "A period must leave the sentence editable");
+        Check((await Type("\r")).Commit == punctuated.Live, "Enter after punctuation");
     }
     var unit = await Type("tanni");
     Check(unit.Live == "単位" && unit.Options.Contains("単に"), "Missing alternate reading");
@@ -103,21 +106,21 @@ try
     {
         var live = await Type(raw);
         Check(live.Live == expected, $"{raw} → {live.Live}");
-        Check((await Type(".")).Commit == expected + "。", $"commit: {expected}");
+        Check((await Type(".\r")).Commit == expected + "。", $"commit: {expected}");
         Console.WriteLine($"{raw}. → {expected}。");
     }
     var spelling = await Type("ko-dekkususugoi ");
     Check(spelling.Options is ["こーでっくす", "コーデックス", "codex", ..] &&
         spelling.Options.Count(f => f == "コーデックス") == 1, "Registered katakana should have just one row");
     var keepKana = (char)(Composer.FirstCandidate + Array.IndexOf(spelling.Options, "コーデックス"));
-    Check((await Type(keepKana + "ne.")).Commit == "コーデックスすごいね。", "manual name lost");
+    Check((await Type(keepKana + "ne.\r")).Commit == "コーデックスすごいね。", "manual name lost");
 
     var speech = new CorrectionDictionary(local);
     var opened = new WordBook(local);
     Check(speech.TryAddEquivalent("マック", "Mac"), "voice correction");
-    var two = await Type("makkudekaihatsushite,makkudepotetowotabeta.");
+    var two = await Type("makkudekaihatsushite,makkudepotetowotabeta.\r");
     Check(two.Commit == "Macで開発して、マックでポテトを食べた。", two.Commit);
-    Check((await Type("biggumakkuwotabeta.")).Commit == "ビッグマックを食べた。", "name inside a compound");
+    Check((await Type("biggumakkuwotabeta.\r")).Commit == "ビッグマックを食べた。", "name inside a compound");
     Check(speech.TryAddEquivalent("仕様書", "使用書"), "kanji-only correction");
     Check((await Type("shiyousho")).Options.Contains("使用書"), "kanji surface match");
     session.Reset();
@@ -134,10 +137,10 @@ try
     Check(speech.FindMatches("テスト").Single().Candidates.Contains(phrase), "lost long voice correction on grid save");
     Check(speech.FindMatches("コーデックスすごい。").Single().Candidates.SequenceEqual(["Codex", "コーデックス"]),
         "typed casing change missing in voice dictionary");
-    Check((await Type("ko-dekkususugoi.")).Commit == "Codexすごい。", "live case change");
+    Check((await Type("ko-dekkususugoi.\r")).Commit == "Codexすごい。", "live case change");
     Check(speech.TryRemoveGroup(speech.Groups.ToList().FindIndex(g => g.Contains("Codex"))), "voice removal");
-    Check((await Type("ko-dekkususugoi.")).Commit == "コーデックスすごい。", "deleted name resurrected");
-    Check((await Type("hamutaipu.")).Commit == "HamType。", "fixed spelling lost on voice edit");
+    Check((await Type("ko-dekkususugoi.\r")).Commit == "コーデックスすごい。", "deleted name resurrected");
+    Check((await Type("hamutaipu.\r")).Commit == "HamType。", "fixed spelling lost on voice edit");
     var voice = new WindowsCandidates();
     var spoken = (await voice.ReviewAsync(new("青井さんと連絡する。", [], []), speech.Index, true, default))[0];
     var options = await voice.ManualAsync(spoken.Reading, spoken.Candidates[0]);
@@ -149,8 +152,8 @@ try
     WordBook.Save(local, WordBook.Examples);
     Console.WriteLine("PASS: shared corrections, context, manual choice, group deletion and stale grid");
     var rapid = await Type("kyouhaiitennkidesu.youchuuigowotourokusuru.");
-    Check(rapid.Commit == "今日はいい天気です。要注意語を登録する。", rapid.Commit);
-    Check(!session.Active, "stale composition");
+    Check(rapid.Commit == "今日はいい天気です。" && rapid.Live == "要注意語を登録する。", $"Rapid sentences: {rapid}");
+    Check((await Type("\r")).Commit == rapid.Live && !session.Active, "stale composition");
     Check((await Type("aoi")).Live == "青い", "Space must not be needed for the initial conversion");
     var alternative = await Type(" ");
     Console.WriteLine("あおい → " + string.Join(" / ", alternative.Options));
@@ -229,9 +232,9 @@ try
         Focus(await Type(alternateSai.ToString()), "天賦の際", "際", 3);
         Check((await Type("wo")).Live == "天賦の際を", "Continuation lost the manual spelling");
         session.Reset();
-        Check((await Type("tenbunosaiwomotsu.")).Commit == "天賦の才を持つ。", "Reanalysis lost the expression");
+        Check((await Type("tenbunosaiwomotsu.\r")).Commit == "天賦の才を持つ。", "Reanalysis lost the expression");
         Check((await Type("tenpunosai\r")).Commit == "天賦の才", "Standard reading");
-        Check((await Type("karenihatenbunosaigaaru.")).Commit == "彼には天賦の才がある。", "Embedded expression");
+        Check((await Type("karenihatenbunosaigaaru.\r")).Commit == "彼には天賦の才がある。", "Embedded expression");
         Check((await Type("tenbutennou\r")).Commit == "天武天皇", "Keep the name separate from the expression");
         Check((await Type("tenmutennou\r")).Commit == "天武天皇", "Emperor's name");
         Check((await Type("kaitenbunosai\r")).Commit.StartsWith("回転部"), "Split a longer word at てん");
@@ -251,6 +254,13 @@ try
         $"Immediate Enter on a long reading: {longCommit.Commit}");
     Focus(await Type(longKeys + Composer.Left), longText, "測る", longText.Length - 2);
     Check((await Type("\r")).Commit == longText, "Immediate Left lost the sentence on commit");
+    foreach (char c in longKeys + "!") session.Step(c);
+    var immediate = session.Step(' ');
+    Check(immediate.Live.EndsWith('❗') && immediate.TargetStart == immediate.Live.Length - 1 &&
+        immediate.TargetLength == 1 && immediate.Commit == "", "Space did not immediately select just the mark");
+    Focus(await Settle(immediate), longText + "❗", "❗", longText.Length);
+    Focus(await Type(Composer.Left.ToString()), longText + "❗", "測る", longText.Length - 2);
+    session.Reset();
     foreach (var (raw, expected) in new[] {
         ("shindomoderu", "深度モデル"),
         ("jishinnoshindowohakaru", "地震の震度を測る"),
@@ -266,7 +276,7 @@ try
     {
         var automatic = await Type(raw);
         Check(automatic.Live == expected && !automatic.Choosing, $"Empty dictionary: {raw} → {automatic.Live}");
-        Check((await Type(".")).Commit == expected + "。", $"Commit after automatic choice: {raw}");
+        Check((await Type(".\r")).Commit == expected + "。", $"Commit after automatic choice: {raw}");
         Console.WriteLine($"  {raw} → {expected}");
     }
     Check(WordBook.Read(local).Length == 0, "Automatic choices modified the personal dictionary");
@@ -277,7 +287,7 @@ try
         "Automatic selection lost Windows alternatives");
     var quake = (char)(Composer.FirstCandidate + Array.IndexOf(depth.Options, "震度"));
     Focus(await Type(quake.ToString()), "震度モデル", "震度", 0);
-    Check((await Type("wotsukau.")).Commit == "震度モデルを使う。", "AI overrode a manual selection");
+    Check((await Type("wotsukau.\r")).Commit == "震度モデルを使う。", "AI overrode a manual selection");
     Check((await Type("shindomoderu\r")).Commit == "深度モデル", "A learned alternative became a fixed replacement");
     speech.Refresh();
     Check(speech.Entries is [{ Readings: ["しんど"], Forms: ["深度", "震度"] }],
@@ -299,11 +309,11 @@ try
         combined.Options.Contains("進度") && combined.Options.Distinct().Count() == combined.Options.Length,
         "The kana, AI choice and shared alternatives must all be on the first page");
     session.Reset();
-    Check((await Type("gakushuunoshindowokakuninsuru.")).Commit == "学習の進度を確認する。",
+    Check((await Type("gakushuunoshindowokakuninsuru.\r")).Commit == "学習の進度を確認する。",
         "A speech pair blocked a third Windows homophone");
     Check(WordBook.Read(local).Single().Forms.SequenceEqual(["震度", "深度"]), "Automatic ranking edited the speech pair");
     WordBook.Save(local, [new("しんどもでる", ["DepthNet"]), new("なんでやねん", ["なんでやねん！"])]);
-    Check((await Type("shindomoderuwotsukau.")).Commit == "DepthNetを使う。", "Registered technical term lost");
+    Check((await Type("shindomoderuwotsukau.\r")).Commit == "DepthNetを使う。", "Registered technical term lost");
     Check((await Type("sorehanandeyanenn\r")).Commit == "それはなんでやねん！", "Registered dialect phrase lost");
     WordBook.Save(local, WordBook.Examples);
     Console.WriteLine("PASS: live Windows homophones without registration, independent contexts, manual and personal overrides");
@@ -410,20 +420,56 @@ try
     Console.WriteLine("PASS: choose by position, wrap in either direction, preserve independent choices and continuation");
     await engine.ConvertAsync("はし");
     WordBook.Save(local, []);
+    var verbMenu = await Type("shitemita" + Composer.Left);
+    Focus(verbMenu, "してみた", "みた", 2);
+    Check(verbMenu.Options.Contains("見た"), "Missing the inflected spelling 見た");
+    var kanjiVerb = (char)(Composer.FirstCandidate + Array.IndexOf(verbMenu.Options, "見た"));
+    var afterStop = await Type(kanjiVerb + "!");
+    Check(afterStop.Commit == "" && afterStop.Live == "して見た！" && !afterStop.Choosing &&
+        afterStop.TargetStart == 0 && afterStop.TargetLength == 0 && session.HasLiveCorrections,
+        "Typing ! lost the manual spelling or left the candidate list open");
+    Focus(await Type(Composer.Left.ToString()), "して見た！", "見た", 2);
+    Focus(await Type(Composer.FirstCandidate.ToString()), "してみた！", "みた", 2);
+    Check(!session.HasLiveCorrections && (await Type("\r")).Commit == "してみた！", "Reverted choice learned");
+
+    foreach (var (key, suffix) in new[] { (".", "。"), ("?", "？"), (",", "、"), ("!?", "！？"), ("!", "！") })
+    {
+        var photo = await Type("shashinwomita" + key + Composer.Left);
+        Focus(photo, "写真を見た" + suffix, "見た", 3);
+        Check(photo.Options is ["みた", "ミタ", "見た", ..], "Menu must apply to the verb alone");
+        Focus(await Type(new string(Composer.Up, 2)), "写真をみた" + suffix, "みた", 3);
+        Check(session.HasLiveCorrections && WordBook.Read(local).Length == 0, "Learned before Enter");
+        if (key == "!")
+            Check((await Type("\r")).Commit == "写真をみた！" && !session.Active, "Enter lost the edited verb or mark");
+        else
+        {
+            var cancelled = await Type("\x1b");
+            Check(cancelled.Commit == "" && cancelled.Live == "" && !session.Active && !session.HasLiveCorrections,
+                "Esc must discard the whole live sentence");
+        }
+    }
+    await engine.ConvertAsync("みた");
+    Check(WordBook.Read(local) is [{ Reading: "みた", Forms: ["見た", "みた"] }], "Learn only the confirmed verb");
+    WordBook.Save(local, []);
+    Console.WriteLine("PASS: select 見た after punctuation, restore みた, cancel or commit the whole sentence");
     var stale = new WordBook(local);
     await Type("aoi ");
     Check(WordBook.Read(local).Length == 0, "Saved an unconfirmed preview");
     await Type("\x1b");
     await Type("aoi \u0004\r");
-    await Type("aoi \bdesu.");
+    await Type("aoi \bdesu.\r");
     await Type("aoi \u0003\r");
     await Type("aoi ");
     session.Reset();
     using (var rejected = new Composer(engine, deferLearning: true))
     {
         Update result = default;
-        foreach (char c in "aoi \r") result = rejected.Step(c);
-        Check(result.Commit == "葵" && rejected.HasCorrections, "No staged host correction");
+        foreach (char c in "aoi !") result = rejected.Step(c);
+        result = await Settle(result, rejected);
+        Check(result.Commit == "" && rejected.HasLiveCorrections && !rejected.HasCorrections,
+            "Punctuation staged a host correction");
+        Check((await Settle(rejected.Step('\r'), rejected)).Commit == "葵！" && rejected.HasCorrections,
+            "No staged host correction");
     }
     await Type("! \r");
     var symbol = await Type("bikkuri ");
@@ -434,7 +480,10 @@ try
     Focus(firstName, original, "青井", 0);
     var renamed = await Type("  \t\u0004\u0005\u0004");
     Focus(renamed, "葵さんとレンラクしよう", "葵", 0);
-    Check((await Type("ne.")).Commit == "葵さんとレンラクしようね。", "Lost corrections on punctuation");
+    var edited = await Type("ne.");
+    Check(edited.Live == "葵さんとレンラクしようね。" && edited.Commit == "" && session.HasLiveCorrections &&
+        WordBook.Read(local).Length == 0, "Lost or learned corrections on punctuation");
+    Check((await Type("\r")).Commit == edited.Live, "Lost corrections on Enter");
     await engine.ConvertAsync("あおい");
     speech.Refresh();
     Check(speech.Entries is [{ Readings: ["あおい"], Forms: ["青井", "葵"] },
@@ -460,21 +509,37 @@ try
     Focus(await Type("\u0004"), "!", "!", 0);
     Check((await Type("\r")).Commit == "!" && !session.Active, "Half-width mark");
     var reaction = await Type("ko-dekkususugoi! ");
-    Check(reaction.Commit == "codexすごい" && reaction.Live == "❗" && reaction.TargetLength == 1,
-        $"Space changed more than the mark: {reaction}");
-    Check((await Type("tsu.")).Commit == "❗つ。", "Next input lost the selected mark");
-    Check((await Type("!!tsu!?")).Commit == "！！つ！？", "Ordinary punctuation in continuous input");
+    Focus(reaction, "codexすごい❗", "❗", "codexすごい".Length);
+    var nextSentence = await Type("tsu.");
+    Check(nextSentence.Commit == reaction.Live && nextSentence.Live == "つ。", "Next input lost the selected mark");
+    Check((await Type("\r")).Commit == "つ。", "Period after emoji");
+    var repeated = await Type("!!tsu!?");
+    Check(repeated.Commit == "！！" && repeated.Live == "つ！？", "Ordinary punctuation in continuous input");
+    Check((await Type("\b")).Live == "つ！" && (await Type("\r")).Commit == "つ！", "Delete just the last mark");
     var variants = await Type("! ");
     var doubled = (char)(Composer.FirstCandidate + Array.IndexOf(variants.Options, "‼️"));
     Focus(await Type(doubled.ToString()), "‼️", "‼️", 0);
     Check((await Type("\b")).Live == "" && !session.Active, "Backspace left part of an emoji");
+    Focus(await Type("hashitohashi! " + doubled), "橋と橋‼️", "‼️", 3);
+    Focus(await Type(Composer.Left + " " + Composer.Left + " "), "箸と箸‼️", "箸", 0);
+    var withoutMark = await Type("\b");
+    Check(withoutMark.Live == "箸と箸" && withoutMark.Commit == "" && !withoutMark.Choosing,
+        "Backspace must remove the complete emoji and preserve both word choices");
+    Check((await Type("?" + Composer.Release)).Commit == "箸と箸？" && !session.Active, "Release lost edits");
+    var comma = await Type("hashi, tsu");
+    Check(comma.Commit == "" && comma.Kana == "はし、つ" && comma.Live.StartsWith("箸、", StringComparison.Ordinal),
+        "Continuing after a comma split the sentence or lost the edited word");
+    session.Reset();
+    var cancelledTail = await Type("tsu?hashi!\x1b");
+    Check(cancelledTail.Commit == "つ？" && cancelledTail.Live == "" && !session.Active,
+        "Esc cancelled an earlier sentence or kept the current one");
     foreach (var reading in new[] { "bikkuri", "bikkurima-ku", "kantanfu" })
     {
         var words = await Type(reading + " ");
         Check(words.Options.Contains("❗") && words.Options.Contains("！"), $"No symbol candidates for {reading}");
         session.Reset();
     }
-    Check((await Type("bikkurishita.")).Commit == "びっくりした。", "Automatic emoji in ordinary prose");
+    Check((await Type("bikkurishita.\r")).Commit == "びっくりした。", "Automatic emoji in ordinary prose");
     Console.WriteLine("PASS: exclamation marks, emoji, readings, continuous typing and deletion");
     Check((await Type("sh\b")).Live == "s", "pending consonant");
     session.Reset();
@@ -530,11 +595,13 @@ try
     session.Reset();
     Console.WriteLine("PASS: Backspace edits the last reading while preserving earlier conversion");
     Check((await Type("nihon\x01\r")).Commit == "にほん","trailing n");
+    Check((await Type("nihon!\u0001\r")).Commit == "にほん！", "F6 after punctuation lost the mark or trailing n");
     Check((await Type("HamType\x03\r")).Commit == "HamType", "literal");
     foreach (var (raw, expected) in new[] {
         ("github","github"), ("GitHub","GitHub"), ("github.com","github.com"),
         ("https://github.com/a-b/Test?a=1","https://github.com/a-b/Test?a=1"),
         ("https://example.com/!Test","https://example.com/!Test"),
+        ("https://example.com/a,b!?x=1.2","https://example.com/a,b!?x=1.2"),
         ("githubde","githubで"), ("GitHubni","GitHubに"), ("gittohabu","GitHub")
     })
     {

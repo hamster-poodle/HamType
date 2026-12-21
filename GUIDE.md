@@ -8,7 +8,7 @@
 
 1. [Windows版](README.md)のZIPを右クリックして **すべて展開**。中の `HamType`（同梱版は `HamType-KoeType`）フォルダで、ハムスターのアイコンの **`HamType.exe`** を開きます。ここまではインストール不要です。
 2. 左下に「mmBERT-small · ローカル」と出たら、入力欄に **`hashi`** と打ちます。いったん「橋」と出ます。
-3. **SpaceもEnterも押さずに** `wotsukattesobawotabeta` と続けます。「**箸**を使ってそばを食べた」に変わったら、`.` で句点を付けて確定します。
+3. **SpaceもEnterも押さずに** `wotsukattesobawotabeta` と続けます。「**箸**を使ってそばを食べた」に変わったら、`.` で句点を付け、**Enter** で確定します。
 
 実際にキーを打って試してください。貼り付けた文章は変換しません。入力画面を閉じると文章は消えるので、残したいときは右下の「コピー」を使います。
 
@@ -39,9 +39,9 @@
 
 | したいこと | キー |
 | --- | --- |
-| 「。」「？」を付けて確定 | `.` `?` |
+| 「。」「？」を付ける | `.` `?` |
 | 「！」を入力／「❗」に変換 | `!`（Shift + 1）／続けて Space |
-| 句点を付けずに確定 | Enter |
+| 入力中の文を確定する | Enter |
 | 日本語と英数を切り替える | 半角/全角（英語配列は Alt + <kbd>&#96;</kbd>） |
 | 英数にする／日本語に戻す | 無変換 / 変換、または 英数 / かな |
 | 「、」を入れて続きも文脈に含める | `,` |
@@ -51,7 +51,11 @@
 | ひらがな／カタカナ／元の英字にする | F6 / F7 / F10 |
 | 表示中の文字を1文字消す／未確定の文を取り消す | Backspace / Esc |
 
-**びっくりマーク**：`!` を打つと、直前の文が確定し「！」だけが変換できます。**Space** で「❗」、続けて **↓** で「❕」「‼️」「⁉️」「!」を選べます。**Enter** または次の文字で確定します。`びっくり`、`びっくりまーく`、`かんたんふ` の変換候補にもあります。
+**文末の語を直す**：「して見た！」と出たら、**←** で「見た」に戻り、**↑ ↓** またはクリックで一覧の先頭にある「みた」を選びます。「してみた！」になったら **Enter** で確定します。「。」「？」「、」の直後も、記号を消さずに戻れます。
+
+「。」「！」「？」を付けた文は **Enter** で確定します。そのまま次の文を打ち始めても、前の文が確定します。「、」のあとは同じ文として入力が続きます。
+
+**びっくりマーク**：`!` の直後に **Space** で「❗」、続けて **↓** で「❕」「‼️」「⁉️」「!」を選べます。`びっくり`、`びっくりまーく`、`かんたんふ` の変換候補にもあります。
 
 **文の一部だけ直す**：`aoisantorenrakushiyou` と打って「青井さんと連絡しよう」と出たら、**←** で「しよう」、**→** で「青井」を選べます。変換する箇所が複数あるときは、**↑ / ↓**（**Shift + Space / Space**）も最初の1回は先頭の「青井」の候補を開くだけです。続けて **↓** を押すと「葵さんと連絡しよう」に変わります。候補をクリックしても選べます。
 
@@ -117,7 +121,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.14-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.15-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -126,7 +130,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.14-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.15-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）
@@ -139,9 +143,11 @@ Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Stu
 
 ## English quick start
 
-HamType is a Japanese input method for **Windows 11 x64** with Japanese language features. [Download the Windows ZIP](README.md), extract everything, then open **HamType.exe** in the `HamType` folder. The editor works without installation. Type `hashi` (橋), then continue with `wotsukattesobawotabeta` **without pressing Space or Enter**. The first character changes to 箸 in 箸を使ってそばを食べた. Press `.` to commit. Copy your text before closing the editor.
+HamType is a Japanese input method for **Windows 11 x64** with Japanese language features. [Download the Windows ZIP](README.md), extract everything, then open **HamType.exe** in the `HamType` folder. The editor works without installation. Type `hashi` (橋), then continue with `wotsukattesobawotabeta` **without pressing Space or Enter**. The first character changes to 箸 in 箸を使ってそばを食べた. Press `.` to add 。 and **Enter** to commit. Copy your text before closing the editor.
 
 Press **←** to select the last clause or **→** to select the first. Either key opens the candidate list without changing the text. Use **← / →** or **Shift + Tab / Tab** to move between clauses. Press **↑ / ↓** (**Shift + Space / Space**) or click a spelling to change just that clause. **Enter** commits the whole sentence.
+
+After 。, ！, ？ or 、, press **←** to edit the preceding word without deleting the punctuation. For example, in して見た！, select 見た and click みた to get してみた！. Starting the next sentence after 。, ！ or ？ commits the previous one. A comma keeps the sentence open. Press **Space** immediately after `!` to choose an emoji.
 
 With several clauses, the first **↑** or **↓** opens the list for the first clause without changing its spelling. For example, type `aoisantorenrakushiyou` and press **↓** twice to change 青井さんと連絡しよう to 葵さんと連絡しよう. With a single word, **↑ / ↓** select the previous or next spelling immediately (`aoi`: 青い → アオイ or 葵). **← / →** leave a single word unchanged even when the list is open. Before typing, after committing, or when there is nothing to convert (such as digits or a URL), **↑ / ↓** work as usual in the app.
 

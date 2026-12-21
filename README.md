@@ -3,14 +3,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.14/HamType-0.1.0-preview.14-Windows-x64.zip"><img src="docs/readme/windows.svg" width="310" alt="Windows版をダウンロード（Windows 11 x64・プレビュー版・ZIP）"></a><br>
-  <a href="https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.14/HamType-KoeType-Windows-x64.zip">音声入力も使う方へ：HamType ＋ KoeType セット版</a>
+  <a href="https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.15/HamType-0.1.0-preview.15-Windows-x64.zip"><img src="docs/readme/windows.svg" width="310" alt="Windows版をダウンロード（Windows 11 x64・プレビュー版・ZIP）"></a><br>
+  <a href="https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.15/HamType-KoeType-Windows-x64.zip">音声入力も使う方へ：HamType ＋ KoeType セット版</a>
 </p>
 
 <p align="center">
   <strong>スペースを押さずに、書き続ける。</strong><br>
   ローマ字で打つそばから漢字に変換。「橋」か「箸」かは、続きの言葉で選び直します。<br>
-  <kbd>←</kbd> <kbd>→</kbd> で語を選び、<kbd>↑</kbd> <kbd>↓</kbd> で候補を変更。変換はすべてPCの中で行います。
+  「。」「！」「？」を打ったあとも、<kbd>←</kbd> で直前の語に戻り、<kbd>↑</kbd> <kbd>↓</kbd> で候補を選べます。<br>
+  変換はすべてPCの中で行います。
 </p>
 
 <p align="center">
