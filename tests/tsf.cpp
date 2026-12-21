@@ -670,14 +670,29 @@ static void test(const wchar_t* path, bool update) {
             case L'？': shifted(VK_OEM_2); break;
             case L'、': key(VK_OEM_COMMA); break;
         }
-        auto initial = std::wstring(L"写真を見た") + mark;
-        if (mark == L'！') expect(ctx.Get(), owner, initial);
+        auto kanji = std::wstring(L"写真を見た") + mark;
+        auto kana = std::wstring(L"写真をみた") + mark;
+        if (mark == L'！' && !pumpUntil([&] {
+            auto shown = text(ctx.Get(), owner);
+            return shown == kanji || (installed && shown == kana);
+        }, 8000)) throw std::runtime_error("Missing sentence before Left");
         key(VK_LEFT);
-        clause(initial.c_str(), L"見た");
+        if (installed) {
+            // A personal dictionary can already select みた after scoring.
+            if (!pumpUntil([&] { return candidateList(window); }, 8000))
+                throw std::runtime_error("Missing candidates after punctuation");
+            if (text(ctx.Get(), owner) == kana) {
+                clause(kana.c_str(), L"みた");
+                checkList(window, L"みた", L"見た", L"みた", L"ミタ");
+                key(VK_DOWN);
+                key(VK_DOWN);
+            }
+        }
+        clause(kanji.c_str(), L"見た");
         if (window) checkList(window, L"見た", L"みた", L"みた", L"ミタ");
         key(VK_UP);
         key(VK_UP);
-        clause((std::wstring(L"写真をみた") + mark).c_str(), L"みた");
+        clause(kana.c_str(), L"みた");
         key(VK_ESCAPE);
         expect(ctx.Get(), owner, L"");
         expectCommitted(ctx.Get());
