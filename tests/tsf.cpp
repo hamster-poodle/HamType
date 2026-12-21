@@ -718,6 +718,27 @@ static void test(const wchar_t* path, bool update) {
         expectCommitted(ctx.Get());
     }
     expect(ctx.Get(), owner, before);
+    keyboard[VK_SHIFT] = 0x80;
+    type("AI");
+    keyboard[VK_SHIFT] = 0;
+    expect(ctx.Get(), owner, before + L"AI");
+    key(VK_RETURN);
+    before += L"AI";
+    type("AI");
+    expect(ctx.Get(), owner, before + L"愛");
+    type("SHITERU");
+    expect(ctx.Get(), owner, before + L"愛してる");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, before);
+    expectCommitted(ctx.Get());
+    keyboard[VK_SHIFT] = 0x80;
+    type("AI");
+    keyboard[VK_SHIFT] = 0;
+    type("WOTSUKAU");
+    expect(ctx.Get(), owner, before + L"AIを使う");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, before);
+    std::cout << "PASS: TSF held Shift preserves AI, releasing Shift resumes Japanese" << std::endl;
     auto english = [&]() {
         expectCommitted(ctx.Get());
         if (window) checkList(window, nullptr);

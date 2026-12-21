@@ -42,6 +42,7 @@
 | 「。」「？」を付ける | `.` `?` |
 | 「！」を入力／「❗」に変換 | `!`（Shift + 1）／続けて Space |
 | 入力中の文を確定する | Enter |
+| 日本語の途中に英大文字を入れる | Shift を押しながら英字 |
 | 日本語と英数を切り替える | 半角/全角（英語配列は Alt + <kbd>&#96;</kbd>） |
 | 英数にする／日本語に戻す | 無変換 / 変換、または 英数 / かな |
 | 「、」を入れて続きも文脈に含める | `,` |
@@ -66,6 +67,8 @@
 **変換する箇所が1つのとき**は、`aoi` と打って「青い」と出たら、**↑**（**Shift + Space**）で「アオイ」、**↓**（**Space**）で「葵」を直接選べます。**← →** で一覧を開くと「青い」のままで、開いた後も左右では表記は変わりません。「青井」「蒼い」「碧い」などの候補は要注意語やWindowsの日本語辞書によって変わります。
 
 入力前や確定後、数字やURLなど変換する箇所がないときは、入力先のアプリでいつもどおり **↑ ↓** を使えます。
+
+**英大文字を入れる**：日本語入力のまま **Shift** を押しながら `A`、`I` と打つと「AI」が残ります。Shiftを離し、確定せずに `wotsukau` と続けると「AIを使う」になります。小文字の `ai` は「あい」と読み、`aishiteru` は「愛してる」に変換されます。
 
 **英数に切り替えると、その時点で日本語が確定します。** 「葵」のあとで英数に切り替え、`hello` と打って日本語に戻し、`desu` と続けると「葵helloです」になります。切り替えの前にEnterを押す必要はありません。
 
@@ -121,7 +124,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.15-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.16-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -130,7 +133,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.15-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.16-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）
@@ -150,6 +153,8 @@ Press **←** to select the last clause or **→** to select the first. Either k
 After 。, ！, ？ or 、, press **←** to edit the preceding word without deleting the punctuation. For example, in して見た！, select 見た and click みた to get してみた！. Starting the next sentence after 。, ！ or ？ commits the previous one. A comma keeps the sentence open. Press **Space** immediately after `!` to choose an emoji.
 
 With several clauses, the first **↑** or **↓** opens the list for the first clause without changing its spelling. For example, type `aoisantorenrakushiyou` and press **↓** twice to change 青井さんと連絡しよう to 葵さんと連絡しよう. With a single word, **↑ / ↓** select the previous or next spelling immediately (`aoi`: 青い → アオイ or 葵). **← / →** leave a single word unchanged even when the list is open. Before typing, after committing, or when there is nothing to convert (such as digits or a URL), **↑ / ↓** work as usual in the app.
+
+In Japanese mode, hold **Shift** while typing `A` and `I` to insert `AI`. Release Shift and type `wotsukau` to get `AIを使う` without pressing Enter. Lowercase `ai` still reads as あい, as in `aishiteru` → 愛してる.
 
 Press **半角/全角** (US keyboard: Alt + <kbd>&#96;</kbd>) to commit the Japanese text and type directly in English. Press it again to resume Japanese after the English text. **Backspace** removes the last kana and reopens the final word: 今日は天気 → 今日はてん. Type `shi` to get 今日は天使. For `tanni`, choose 単位 or 単に, or keep typing to let the context decide.
 

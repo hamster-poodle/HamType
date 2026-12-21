@@ -89,9 +89,8 @@ public static class Romaji
                                   List<(int Key, int Kana)>? boundaries = null)
     {
         if (IsAddress(raw, latin)) return new(raw, "");
-        string s = raw.ToLowerInvariant();
         StringBuilder kana = new();
-        for (int i = 0; i < s.Length;)
+        for (int i = 0; i < raw.Length;)
         {
             boundaries?.Add((i, kana.Length));
             // Reparse the raw keys when a term completes: ぎ… -> github. Continue with kana
@@ -109,20 +108,21 @@ public static class Romaji
                 i += literal;
                 continue;
             }
-            if (i < formed)
+            // Keep lookahead case-sensitive too: nA ends in んA and kA cannot form か.
+            if (i < formed || char.IsAsciiLetterUpper(raw[i]))
             {
                 kana.Append(raw[i++]);
                 continue;
             }
-            char c = s[i];
-            char next = i + 1 < s.Length ? s[i + 1] : '\0';
+            char c = raw[i];
+            char next = i + 1 < raw.Length ? raw[i + 1] : '\0';
             if (c == 'n')
             {
                 if (next == '\0' && !finish) return new(kana.ToString(), "n");
                 if (next == 'n')
                 {
                     kana.Append('ん');
-                    i += i + 2 < s.Length && "aiueoy".Contains(s[i + 2]) ? 1 : 2;
+                    i += i + 2 < raw.Length && "aiueoy".Contains(raw[i + 2]) ? 1 : 2;
                     continue;
                 }
                 if (!"aiueoy".Contains(next))
@@ -133,20 +133,20 @@ public static class Romaji
                 }
             }
             if ((c == next && "bcdfghjklmpqrstvwxyz".Contains(c)) ||
-                (c == 't' && s.AsSpan(i).StartsWith("tch")))
+                (c == 't' && raw.AsSpan(i).StartsWith("tch")))
             {
                 kana.Append('っ');
                 i++;
                 continue;
             }
-            int n = Math.Min(4, s.Length - i);
-            while (n > 0 && !Table.ContainsKey(s.Substring(i,n))) n--;
+            int n = Math.Min(4, raw.Length - i);
+            while (n > 0 && !Table.ContainsKey(raw.Substring(i,n))) n--;
             if (n != 0)
             {
-                kana.Append(Table[s.Substring(i,n)]);
+                kana.Append(Table[raw.Substring(i,n)]);
                 i += n;
             }
-            else if (!finish && s.Length - i < 4 && Prefixes.Contains(s[i..]))
+            else if (!finish && raw.Length - i < 4 && Prefixes.Contains(raw[i..]))
                 return new(kana.ToString(), raw[i..]);
             else
                 kana.Append(raw[i++]);

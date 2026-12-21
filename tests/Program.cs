@@ -12,8 +12,16 @@ foreach (var (raw, kana) in new[] {
     ("konnichiha","こんにちは"), ("shuppatsu","しゅっぱつ"), ("hinnyuu","ひんにゅう"),
     ("shin'you","しんよう"), ("keikenn","けいけん"), ("kon'ya","こんや"),
     ("kanji","かんじ"), ("maccha","まっちゃ"), ("dhi-suku","でぃーすく"),
-    ("happyou","はっぴょう"), ("ryokou","りょこう"), ("gakkou","がっこう")
-}) Check(Romaji.Parse(raw,true).Kana == kana, raw);
+    ("happyou","はっぴょう"), ("ryokou","りょこう"), ("gakkou","がっこう"),
+    ("ai","あい"), ("AI","AI"), ("N","N"), ("K","K"), ("kanAIwo","かんAIを"),
+    ("nnAI","んAI"), ("nN","んN"), ("kA","kA"), ("shI","shI"), ("kKa","kKあ"),
+    ("tCha","tCは"), ("(AI)~","（AI）〜")
+})
+{
+    var expected = new Reading(kana, "");
+    Check(Romaji.Parse(raw) == expected && Romaji.Parse(raw, true) == expected, raw);
+}
+Check(Romaji.Parse("AIw") == new Reading("AI", "w"), "Only the lowercase consonant should be pending");
 
 var temp = Directory.CreateTempSubdirectory("HamType-test-");
 try
@@ -597,7 +605,20 @@ try
     Check((await Type("nihon\x01\r")).Commit == "にほん","trailing n");
     Check((await Type("nihon!\u0001\r")).Commit == "にほん！", "F6 after punctuation lost the mark or trailing n");
     Check((await Type("HamType\x03\r")).Commit == "HamType", "literal");
+    foreach (var (key, expected) in new[] {
+        ('A',"A"), ('I',"AI"), ('w',"AIw"), ('o',"AIを"), ('\b',"AI"), ('\b',"A"), ('I',"AI")
+    })
+    {
+        var now = session.Step(key);
+        Check(now.Kana == expected && now.Live == expected && now.Commit == "", $"Immediate: {key} → {now}");
+        var settled = await Settle(now);
+        Check(settled.Live == expected && settled.Commit == "", $"Settled: {key} → {settled}");
+    }
+    Check((await Type("\r")).Commit == "AI", "Commit after editing uppercase letters");
+    Check((await Type("hashi AI\r")).Commit == "箸AI", "Uppercase suffix lost the selected spelling");
     foreach (var (raw, expected) in new[] {
+        ("A","A"), ("AI","AI"), ("AIwo","AIを"), ("AI!","AI！"), ("API","API"), ("GPU","GPU"),
+        ("ai","愛"), ("aishiteru","愛してる"), ("kyouhaAIwotsukau","今日はAIを使う"),
         ("github","github"), ("GitHub","GitHub"), ("github.com","github.com"),
         ("https://github.com/a-b/Test?a=1","https://github.com/a-b/Test?a=1"),
         ("https://example.com/!Test","https://example.com/!Test"),
@@ -615,6 +636,7 @@ try
     session.Reset();
     Check((await Type("github\b\bx\bub")).Live == "github", "editing English");
     session.Reset();
+    Console.WriteLine("PASS: uppercase letters, Japanese romaji, literal terms and addresses");
     WordBook.Save(local, [new("はし", ["箸", "端"])]);
     var byReading = await engine.ConvertAsync("はしをつかってそばをたべた");
     Check(byReading.Ranked && byReading.Text == "箸を使ってそばを食べた", byReading.Text);
