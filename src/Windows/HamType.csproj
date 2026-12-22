@@ -6,9 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Engine/Engine.csproj" />
-    <!-- Select the complete Desktop runtime in the shared app folder. Without
-         WinForms, .NET publishes different Drawing and VisualBasic facades. -->
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" Condition="'$(KoeTypeBundle)' == 'true'" />
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <Compile Include="../../../KoeType/src/Desktop/WindowsUpdates.cs" Link="WindowsUpdates.cs" />
     <InternalsVisibleTo Include="Window" />
     <Content Include="HamType.ico" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>

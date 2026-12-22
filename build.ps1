@@ -21,7 +21,6 @@ try {
         New-Item -Type Directory -Path (Split-Path $launcher) -Force | Out-Null
         $publishArgs += "-p:PortableLauncherPath=$launcher"
     }
-    if ($Bundle) { $publishArgs += '-p:KoeTypeBundle=true' }
     dotnet publish src/Windows/HamType.csproj -c Release -r win-x64 --self-contained true -o $base @publishArgs
     if ($LASTEXITCODE) { throw 'Publish failed' }
     $env:HAMTYPE_APP = $base
@@ -90,6 +89,34 @@ try {
         Copy-Item -LiteralPath $file -Destination $to -Force
         $outputs += $to
     }
+    if ($Zip -or $Bundle) {
+        $updatesPath = "$PSScriptRoot\..\KoeType\windows-updates.json"
+        if ($Bundle) {
+            $bundleStage = "$PSScriptRoot\out\KoeType-$([guid]::NewGuid())"
+            & "$PSScriptRoot\..\KoeType\build.ps1" -BundleDirectory $bundleStage
+            $updatesPath = "$bundleStage\app\windows-updates.json"
+        }
+        $updates = Get-Content -LiteralPath $updatesPath -Raw | ConvertFrom-Json -AsHashtable -NoEnumerate
+        if ($updates['Bundle'] -isnot [string] -or $updates['Bundle'] -cnotin 'KoeType','HamType') {
+            throw 'Invalid Bundle in windows-updates.json: expected KoeType or HamType.'
+        }
+        $version = [Diagnostics.FileVersionInfo]::GetVersionInfo("$base\HamType.dll").ProductVersion.Split('+')[0]
+        if (!$version -or ![object]::Equals($version, $updates['HamType'])) {
+            throw "HamType.dll ($version) does not match windows-updates.json ($($updates['HamType']))."
+        }
+    }
+
+    $previous = @(if (Test-Path -LiteralPath "$base\HamType.files") { Get-Content -LiteralPath "$base\HamType.files" })
+    $marker = "$base\windows-updates.json"
+    if (Test-Path -LiteralPath $marker -PathType Leaf) {
+        $hash = (Get-FileHash -LiteralPath $marker).Hash
+        if ($previous -ccontains "$hash  windows-updates.json") { Remove-Item -LiteralPath $marker }
+        elseif ($Bundle) { throw "Refusing to overwrite an untracked or modified file: $marker" }
+    }
+    if ($Bundle) {
+        [IO.File]::Move($updatesPath, $marker)
+        $outputs += $marker
+    }
     $manifest = foreach ($file in $outputs) {
         $hash = (Get-FileHash -LiteralPath $file).Hash
         "$hash  $([IO.Path]::GetRelativePath($base,$file))"
@@ -100,11 +127,10 @@ try {
     $identity = [Text.Encoding]::UTF8.GetBytes($inputHash + ($manifest -join "`n"))
     $generation = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($identity)).Substring(0,32)
     $inputName = "HamTypeInput.$generation.dll"
-    $previous = if (Test-Path "$base\HamType.files") { Get-Content "$base\HamType.files" -TotalCount 1 }
     [IO.File]::Move("$PSScriptRoot\out\HamTypeInput.dll", "$base\$inputName", $true)
     $manifest = @("$inputHash  $inputName") + $manifest
     $manifest | Set-Content "$base\HamType.files" -Encoding utf8NoBOM
-    if ($previous -cmatch '^([A-F0-9]{64})  (HamTypeInput\.[A-F0-9]{32}\.dll)$' -and $Matches[2] -ne $inputName) {
+    if ($previous[0] -cmatch '^([A-F0-9]{64})  (HamTypeInput\.[A-F0-9]{32}\.dll)$' -and $Matches[2] -ne $inputName) {
         $old = "$base\$($Matches[2])"
         if ((Test-Path -LiteralPath $old) -and (Get-FileHash -LiteralPath $old).Hash -eq $Matches[1]) {
             Remove-Item -LiteralPath $old
@@ -123,7 +149,6 @@ try {
             $name = "$root-Windows-x64.zip"
         } else {
             $root = 'HamType'
-            $version = ($libraries -like 'HamType/*') -replace '^HamType/',''
             $name = "HamType-$version-Windows-x64.zip"
             $url = "https://github.com/hamster-poodle/HamType/releases/download/v$version/$name"
             foreach ($doc in 'README.md','RELEASE.md') {
@@ -147,8 +172,6 @@ try {
         if ($Bundle) {
             # Only files from the HamType manifest are installed with the IME.
             # The two portable apps share identical DLLs and a single mmBERT.
-            $bundleStage = "$PSScriptRoot\out\KoeType-$([guid]::NewGuid())"
-            & "$PSScriptRoot\..\KoeType\build.ps1" -BundleDirectory $bundleStage
             foreach ($file in Get-ChildItem -LiteralPath $bundleStage -Recurse -File) {
                 $path = [IO.Path]::GetRelativePath($bundleStage, $file.FullName).Replace('\','/')
                 if ($path -eq 'app/KoeType.exe') { continue }

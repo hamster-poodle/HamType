@@ -1,14 +1,14 @@
-# HamType 0.1.0 Preview 16
+# HamType 0.1.0 Preview 17
 
-**日本語入力中にShiftを押しながら `AI` と打つと「愛」に変換されてしまう不具合を修正しました。**
+**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.17/HamType-0.1.0-preview.17-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.17/HamType-0.1.0-preview.17-Windows-x64.zip.sha256)
 
-- **Shift** を押しながら打った英字は、`AI`、`API`、`GPU` のように大文字のまま残ります。
-- Shiftを離し、`AI` に続けて `wotsukau` と打つと「AIを使う」になります。途中で英数に切り替えたり、Enterを押したりする必要はありません。
-- 小文字の `ai` は「あい」と読み、`aishiteru` は「愛してる」に変換されます。
+**[音声入力も使えるセット版（HamType Preview 17 ＋ KoeType Beta 13）](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.13/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.13/HamType-KoeType-Windows-x64.zip.sha256)
 
-**[音声入力も使えるセット版（HamType Preview 16 ＋ KoeType Beta 12）](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.12/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.12/HamType-KoeType-Windows-x64.zip.sha256)
+## 新版をWindowsの通知でお知らせ
 
-上のリンクは、音声入力の初回の待ち時間を短くし、入力先が変わったときに認識結果をコピーできるようにしたセット版です。下のAssetsのセット版にはKoeType Beta 11が入っています。
+この版から、次の更新が出ると通知から配布ページを開けます。IMEだけで使っていても通知が届きます。見逃したら **設定** を開いてください。セット版では、どちらかのアプリが新しくなったときにセット版を案内します。
+
+利用中は1日1回、GitHubで公開版を確認します。**設定 → 更新を自動で確認** でオフにできます。入力文や辞書は送りません。自動インストールやアプリの自動終了はありません。
 
 音声入力は展開したフォルダの `KoeType.exe` で使えます。録音キーは設定で変更できます。音声入力だけなら `Install.cmd` は不要です。
 
@@ -16,8 +16,6 @@
 
 - **Preview 8以前から更新するとき**は、先に入力中の文を確定します。更新後、使いたいアプリで **Win + Space → HamType** を選び直してください。
 - **Preview 9から先の更新**では、候補を選んでいる途中でも、その文を確定または取り消した後、次の入力から自動で新版に切り替わります。英数モードなら英数のままです。
-
-**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.16/HamType-0.1.0-preview.16-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.16/HamType-0.1.0-preview.16-Windows-x64.zip.sha256)
 
 Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 10を同梱しています。未署名のプレビュー版のため、Windowsが警告を表示することがあります。`Source code` は開発用です。
 
@@ -33,4 +31,4 @@ Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 1
 
 **削除**は別の入力方式に切り替えてから `Uninstall.cmd` を実行します。設定と辞書は残ります。
 
-[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.16/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.16/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)
+[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.17/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.17/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)

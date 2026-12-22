@@ -112,6 +112,10 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 
 ## 更新と削除
 
+新版が出ると、IMEだけで使っているときもWindowsの通知からGitHubの配布ページを開けます。通知を見逃したら **設定** を開いてください。セット版では、どちらかのアプリが新しくなるとセット版のあるページを案内します。
+
+**設定 → 更新を確認** で今すぐ確認できます。**更新を自動で確認** は初期設定でオンです。利用中は1日1回、GitHubから[公開版の情報](https://raw.githubusercontent.com/hamster-poodle/KoeType/main/windows-updates.json)を取得します。接続できないときは1時間以上空けて再確認します。入力文や辞書は送りません。設定・公開版の情報・通知済みの版は `%LOCALAPPDATA%\Hamster\Updates` に保存します。インストールは手動です。
+
 - **更新**：新版のZIPを別のフォルダに展開し、初回と同じ `Install.cmd` を実行します。アンインストールは不要です。辞書と設定は引き継がれます。
   - **Preview 8以前からの更新**：入力中の文を確定してから更新し、使いたいアプリで **Win + Space → HamType** を選び直します。
   - **Preview 9以降からの更新**：アプリを開いたまま次の入力から新版を使えます。変換中なら、その文を確定するか取り消すまで、今の候補から選べます。
@@ -124,7 +128,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.16-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.17-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -133,7 +137,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.16-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.17-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）
@@ -141,6 +145,8 @@ Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Stu
 ```
 
 `app\` に実行ファイルを出力します。`-Test` は変換エンジン、WPFの入力・設定・要注意語、TSFのボタン、同じ文書での連続更新と削除を確認します。`-Zip` は配布ZIPとSHA-256を生成します。登録済みIMEは `./native/build.cmd installed-test` で、Windowsの実際のキー配信経路から日本語入力、1文字削除、英数との切り替えを確認できます。
+
+更新確認のソースは隣の `KoeType/src/Desktop/WindowsUpdates.cs` を共有します。公開時は `KoeType/windows-updates.json` に両アプリの版と、セット版を置くリポジトリ名（`Bundle`）を指定します。単体版とセット版のZIP・SHA-256を公開し、リンクを確認してから `KoeType` の `main` に版情報を反映します。
 
 本体は [MIT License](LICENSE) です。[同梱モデル・ライブラリのライセンス](THIRD_PARTY.md)もご覧ください。
 
@@ -159,6 +165,8 @@ In Japanese mode, hold **Shift** while typing `A` and `I` to insert `AI`. Releas
 Press **半角/全角** (US keyboard: Alt + <kbd>&#96;</kbd>) to commit the Japanese text and type directly in English. Press it again to resume Japanese after the English text. **Backspace** removes the last kana and reopens the final word: 今日は天気 → 今日はてん. Type `shi` to get 今日は天使. For `tanni`, choose 単位 or 単に, or keep typing to let the context decide.
 
 For supported 64-bit desktop apps, run **Install.cmd** with administrator approval and select HamType with **Win + Space**. Right-click the hamster for settings or the word list.
+
+Use **設定** (Settings) to check for updates, open the release page or turn off daily checks. Only public version information is fetched from GitHub. No text or dictionary is sent. Installation is manual.
 
 To update, extract the new ZIP to a separate folder and run **Install.cmd**. Keep your apps open. If upgrading from Preview 8 or earlier, commit any text before updating and select HamType again with **Win + Space** afterward. From Preview 9 onward, the new IME takes over on the next input after you commit or cancel the current composition.
 

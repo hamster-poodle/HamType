@@ -85,6 +85,8 @@ static class Desktop
         {
             _ = Listen(listener, done.Token);
             Open(page);
+            _ = UpdateNotice.WatchAsync(done.Token, () => app.Dispatcher.InvokeAsync(() =>
+                app.Windows.OfType<SettingsWindow>().FirstOrDefault()?.RefreshUpdates()));
         };
         app.Exit += (_, _) => done.Cancel();
         return app.Run();

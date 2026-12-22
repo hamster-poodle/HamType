@@ -44,9 +44,18 @@ static class Broker
         if (id.HasValue) name += $".{id}";
         using var owner = new Mutex(true, @"Local\" + name, out bool first);
         if (!first) return 0;
-        using var engine = new Converter(new WordBook(AppContext.GetData("HamType.DictionaryPath") as string));
-        try { Listen(engine, name, version).GetAwaiter().GetResult(); }
+        var dictionary = AppContext.GetData("HamType.DictionaryPath") as string;
+        using var engine = new Converter(new WordBook(dictionary));
+        using var stop = new CancellationTokenSource();
+        try
+        {
+            // Publish the pipe first. The isolated TSF test profile must stay offline.
+            var listening = Listen(engine, name, version);
+            if (dictionary == null && !listening.IsCompleted) _ = UpdateNotice.WatchAsync(stop.Token);
+            listening.GetAwaiter().GetResult();
+        }
         catch (IOException) { return 2; }
+        finally { stop.Cancel(); }
         return 0;
     }
 

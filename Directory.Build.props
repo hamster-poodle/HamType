@@ -6,6 +6,6 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
-    <Version>0.1.0-preview.16</Version>
+    <Version>0.1.0-preview.17</Version>
   </PropertyGroup>
 </Project>

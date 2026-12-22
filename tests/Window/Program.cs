@@ -459,6 +459,7 @@ static class TestWindow
                     Type("github.com");
                     await Expect("箸を使ってそばを食べた。要注意語を登録する。github.com");
                     await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                    await UpdateSettings.Check(temp.FullName);
                     var config = Path.Combine(temp.FullName, "settings.json");
                     var dictionary = Path.Combine(temp.FullName, "local.json");
                     var settings = new SettingsWindow(config, dictionary) { ShowActivated = false, ShowInTaskbar = false };
