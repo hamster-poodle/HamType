@@ -293,17 +293,16 @@ static class TestWindow
                     KeyDown(Key.Down, handled: false);
                     if (editor.CaretIndex != editor.Text.Length) throw new Exception("Caret not at end of mixed input");
                     editor.Clear();
-                    async Task Target(string? expected, int start, string candidate)
+                    async Task Target(string expected, int start, string candidate)
                     {
                         // A preview can already equal the final text while the
                         // arrow is still queued behind scoring or a list lookup.
                         // Let the normal dispatcher publish the same request.
                         long deadline = Environment.TickCount64 + 4000;
                         if (!popup.IsOpen || choices.Children.Count == 0)
-                            Console.WriteLine($"Waiting for {expected ?? candidate}: selection={editor.SelectedText}, rows={choices.Children.Count}");
+                            Console.WriteLine($"Waiting for {expected}: selection={editor.SelectedText}, rows={choices.Children.Count}");
                         while ((!popup.IsOpen || choices.Children.Count == 0) && Environment.TickCount64 < deadline)
                             await Task.Delay(15);
-                        expected ??= editor.SelectedText;
                         Selected(expected);
                         if (editor.SelectionStart != start || editor.SelectedText != expected ||
                             !choices.Children.OfType<Button>().Any(b => AutomationProperties.GetName(b) == candidate))
@@ -355,30 +354,50 @@ static class TestWindow
                     editor.Clear();
                     Console.WriteLine("PASS: WPF direct arrows, moving highlight, name correction and commit before a suffix");
                     Type("hannei");
-                    KeyDown(Key.Right);
-                    await Target(null, 0, "はん");
-                    // Windows can spell the second clause as 寧 or ねい.
-                    string whole = editor.Text, first = editor.SelectedText;
-                    if (first.Length == 0 || first.Length == whole.Length)
-                        throw new Exception($"Expected only the first clause of {whole}, selected {first}");
-                    KeyDown(Key.Right, shift: true);
-                    await Target(whole, 0, "反映");
-                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "繁栄")
-                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Expect("反映");
+                    if (popup.IsOpen || editor.SelectionLength != 0) throw new Exception("Unrequested HANNEI selection");
+                    KeyDown(Key.Space);
                     await Target("繁栄", 0, "反映");
+                    KeyDown(Key.Escape);
+                    Type("hannei");
+                    KeyDown(Key.Right);
+                    await Target("反映", 0, "繁栄");
+                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "はんねい")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Target("はんねい", 0, "反映");
+                    KeyDown(Key.Escape);
+                    Type("hanneisuruto");
+                    await Expect("反映すると");
+                    KeyDown(Key.Right);
+                    await Target("反映", 0, "繁栄");
+                    KeyDown(Key.Escape);
+                    await Expect("");
+                    Console.WriteLine("PASS: WPF HANNEI defaults to 反映, one Space selects 繁栄, original reading available");
+                    Type("toukyoudaigaku");
+                    KeyDown(Key.Right);
+                    await Target("東京", 0, "とうきょう");
+                    KeyDown(Key.Right, shift: true);
+                    await Target("東京大学", 0, "東京大學");
+                    KanaFirst(choices, "とうきょうだいがく", "トウキョウダイガク");
+                    KeyDown(Key.Left, shift: true);
+                    await Target("東京", 0, "とうきょう");
+                    KeyDown(Key.Escape);
+                    Type("toukyoudaigaku");
+                    KeyDown(Key.Left, shift: true);
+                    await Target("東京大学", 0, "東京大學");
+                    KeyDown(Key.Right, shift: true);
+                    await Target("大学", 2, "だいがく");
+                    KeyDown(Key.Left, shift: true);
+                    await Target("東京大学", 0, "東京大學");
+                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "東京大學")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Target("東京大學", 0, "東京大学");
                     KeyDown(Key.Return);
-                    await Expect("繁栄");
+                    await Expect("東京大學");
                     if (popup.IsOpen || editor.SelectionLength != 0 || editor.CaretIndex != editor.Text.Length)
                         throw new Exception("Joined conversion did not commit");
                     editor.Clear();
-                    Type("hannei");
-                    KeyDown(Key.Left, shift: true);
-                    await Target(whole, 0, "繁栄");
-                    KeyDown(Key.Right, shift: true);
-                    await Target(whole[first.Length..], first.Length, "ねい");
-                    KeyDown(Key.Escape);
-                    await Expect("");
-                    Console.WriteLine("PASS: WPF Shift+arrows join and shrink HANNEI, click and commit 繁栄");
+                    Console.WriteLine("PASS: WPF Shift+arrows join and shrink 東京大学, click and commit 東京大學");
                     Type("tenbunosai");
                     await Expect("天賦の才");
                     KeyDown(Key.Right);

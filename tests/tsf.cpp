@@ -99,6 +99,13 @@ static void checkList(HWND owner, const wchar_t* selected, const wchar_t* other 
     if (hiragana) std::cout << "Candidate rows: " << utf8(firstRows) << "; selected: " << utf8(selected) << std::endl;
 }
 
+static void clickRow(HWND list, int index) {
+    RECT row{};
+    if (SendMessageW(list, LB_GETITEMRECT, index, reinterpret_cast<LPARAM>(&row)) == LB_ERR)
+        throw std::runtime_error("Missing candidate row");
+    SendMessageW(list, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(15, (row.top + row.bottom) / 2));
+}
+
 static void checkPopup() {
     HWND host = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", nullptr, WS_POPUP,
                                  0, 0, 10, 10, nullptr, nullptr, module, nullptr);
@@ -124,9 +131,7 @@ static void checkPopup() {
     if (SendMessageW(list, LB_GETTOPINDEX, 0, 0) != 0 || SendMessageW(list, LB_GETCURSEL, 0, 0) != 2)
         throw std::runtime_error("Returning to the original spelling hid the kana");
     for (int i = 0; i < 2; i++) {
-        RECT row{};
-        SendMessageW(list, LB_GETITEMRECT, i, reinterpret_cast<LPARAM>(&row));
-        SendMessageW(list, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(15, (row.top + row.bottom) / 2));
+        clickRow(list, i);
         if (menu.takeClick() != i || GetFocus() != focus) throw std::runtime_error("Wrong kana click");
     }
     menu.close();
@@ -544,7 +549,8 @@ static void test(const wchar_t* path, bool update) {
             HRESULT hr;
             REQUIRE(ctx->RequestEditSession(owner, &read, TF_ES_READ | TF_ES_SYNC, &hr));
             REQUIRE(hr);
-            return read.result == value && read.selected == selected && read.marked == selected;
+            return read.result == value && read.selected == selected && read.marked == selected &&
+                (!window || !*selected || candidateList(window));
         };
         if (*selected ? !pumpUntil(matches, 8000) : !matches()) {
             std::cerr << utf8(read.result) << " selected [" << utf8(read.selected)
@@ -552,39 +558,64 @@ static void test(const wchar_t* path, bool update) {
             throw std::runtime_error("Wrong conversion target or text");
         }
     };
-    auto extend = [&](int arrow) {
-        keyboard[VK_SHIFT] = 0x80;
-        key(arrow);
-        keyboard[VK_SHIFT] = 0;
-    };
     type("HANNEI");
-    key(VK_RIGHT);
-    clause(L"はん寧", L"はん");
-    extend(VK_RIGHT);
-    clause(L"はん寧", L"はん寧");
-    if (window) checkList(window, L"はん寧", L"反映", L"はんねい", L"ハンネイ");
-    extend(VK_LEFT);
-    clause(L"はん寧", L"はん");
-    key(VK_RIGHT);
-    clause(L"はん寧", L"寧");
-    extend(VK_LEFT);
-    clause(L"はん寧", L"はん寧");
+    expect(ctx.Get(), owner, L"反映");
+    clause(L"反映", L"");
+    if (window) checkList(window, nullptr);
     key(VK_SPACE);
-    clause(L"反映", L"反映");
-    if (window) checkList(window, L"反映", L"繁栄");
-    key(VK_DOWN);
     clause(L"繁栄", L"繁栄");
+    if (window) checkList(window, L"繁栄", L"反映");
     type("WONEGAU");
     expect(ctx.Get(), owner, L"繁栄を願う");
     key(VK_ESCAPE);
     expectCommitted(ctx.Get());
-    type("HANNEISURUTO");
-    extend(VK_RIGHT);
-    key(VK_SPACE);
-    clause(L"反映すると", L"反映");
+    type("HANNEI");
+    key(VK_RIGHT);
+    clause(L"反映", L"反映");
+    if (window) checkList(window, L"反映", L"はんねい");
     key(VK_ESCAPE);
     expectCommitted(ctx.Get());
-    std::cout << "PASS: TSF Shift+arrows resize the target, HANNEI choices and continuation" << std::endl;
+    type("HANNEISURUTO");
+    expect(ctx.Get(), owner, L"反映すると");
+    key(VK_RIGHT);
+    clause(L"反映すると", L"反映");
+    if (window) checkList(window, L"反映", L"繁栄");
+    key(VK_ESCAPE);
+    expectCommitted(ctx.Get());
+    std::cout << "PASS: TSF HANNEI whole-word selection, one Space for 繁栄 and continuation" << std::endl;
+    auto shifted = [&](WPARAM vk) {
+        keyboard[VK_SHIFT] = 0x80;
+        key(vk);
+        keyboard[VK_SHIFT] = 0;
+    };
+    type("TOUKYOUDAIGAKU");
+    key(VK_RIGHT);
+    clause(L"東京大学", L"東京");
+    shifted(VK_RIGHT);
+    clause(L"東京大学", L"東京大学");
+    if (window) checkList(window, L"東京大学", L"東京大學", L"とうきょうだいがく", L"トウキョウダイガク");
+    shifted(VK_LEFT);
+    clause(L"東京大学", L"東京");
+    key(VK_RIGHT);
+    clause(L"東京大学", L"大学");
+    shifted(VK_LEFT);
+    clause(L"東京大学", L"東京大学");
+    shifted(VK_RIGHT);
+    clause(L"東京大学", L"大学");
+    key(VK_ESCAPE);
+    expectCommitted(ctx.Get());
+    type("TOUKYOUDAIGAKU");
+    shifted(VK_RIGHT);
+    clause(L"東京大学", L"東京大学");
+    if (window) {
+        checkList(window, L"東京大学", L"東京大學", L"とうきょうだいがく", L"トウキョウダイガク");
+        clickRow(candidateList(window), 1);
+    } else key(VK_UP);
+    clause(L"トウキョウダイガク", L"トウキョウダイガク");
+    if (window) checkList(window, L"トウキョウダイガク", L"東京大学");
+    key(VK_ESCAPE);
+    expectCommitted(ctx.Get());
+    std::cout << "PASS: TSF Shift+arrows join and shrink 東京大学, highlight and convert the full range" << std::endl;
     // Windows candidates can already be used while the scoring model is
     // still loading. This is the first result that requires that model.
     type("SHINDOMODERU");
@@ -678,11 +709,6 @@ static void test(const wchar_t* path, bool update) {
     key(VK_ESCAPE);
     expect(ctx.Get(), owner, L"");
     std::cout << "PASS: TSF direct arrows, clause selection, wrap, independent corrections and resume" << std::endl;
-    auto shifted = [&](WPARAM vk) {
-        keyboard[VK_SHIFT] = 0x80;
-        key(vk);
-        keyboard[VK_SHIFT] = 0;
-    };
     shifted('1');
     expect(ctx.Get(), owner, L"！");
     key(VK_SPACE);

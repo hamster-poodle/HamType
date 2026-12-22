@@ -92,7 +92,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         {
             if (Job?.Kana == kana) return;
             Job?.Cancel();
-            Job = kana == Last.Kana && !provisional ? null : converter.Schedule(kana, Last);
+            Job = kana == Last.Kana && !provisional ? null : converter.Schedule(kana, Last, Keys);
         }
 
         bool CollectFrame(Converter converter, int wait)

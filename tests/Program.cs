@@ -205,7 +205,38 @@ try
     }
 
     var saved = File.ReadAllBytes(local);
-    var split = await Type("hannei");
+    var direct = await Type("hannei");
+    Check(direct.Kana == "はんねい" && direct.Live == "反映" && !direct.Choosing &&
+        direct.Options is ["はんねい", "ハンネイ", "反映", "繁栄", ..], $"Direct HANNEI: {direct}");
+    Focus(await Type(" "), "繁栄", "繁栄", 0);
+    Check(!session.HasLiveCorrections && (await Type("wonegau\r")).Commit == "繁栄を願う", "Keep manual 繁栄");
+    var wordMenu = await Type("hannei" + Composer.Right);
+    Focus(wordMenu, "反映", "反映", 0);
+    Check(wordMenu.Options.Contains("はんえい") && wordMenu.Options.Contains("半寧"), "Both readings must be available");
+    Check((await Type("surutoutenaiyo\r")).Commit == "反映すると打てないよ", "Keep 反映 in context");
+    Check((await Type("hanneisuruto\r")).Commit == "反映すると", "Automatic 反映");
+    Check((await Type("setteiwohanneisuru.\r")).Commit == "設定を反映する。", "Automatic 反映 inside a sentence");
+    Check((await Type("hanneiwonegau\r")).Commit == "繁栄を願う", "Automatic 繁栄 in context");
+    Check((await Type("hanneinojidai\r")).Commit == "繁栄の時代", "Rank the alternate reading in context");
+    Check((await Type("hanneishinai\r")).Commit == "反映しない", "Do not attach し to the noun");
+    Check((await Type("hanneitokamo\r")).Commit == "反映とかも", "Do not attach と to the noun");
+    Check((await Type("hanneika\r")).Commit == "半値以下" && (await Type("hanneijou\r")).Commit == "半値以上",
+        "Keep the boundary after 半値");
+    Check((await Type("hannei" + Composer.Hiragana + "\r")).Commit == "はんねい", "Keep original kana");
+    Check((await Type("hannei" + Composer.Latin + "\r")).Commit == "hannei", "Keep original keys");
+    Check((await Type("hannei\bi\r")).Commit == "反映", "Re-enter final vowel");
+    Check((await Type("hannei \r")).Commit == "繁栄", "Queued Space for 繁栄");
+    foreach (string raw in new[] { "han'nei", "hannnei", "hannou", "gohanneiro" })
+    {
+        var unchanged = await engine.ConvertAsync(Romaji.Parse(raw, true).Kana);
+        Check((await Type(raw + "\r")).Commit == unchanged.Text, $"Changed the reading of {raw}");
+    }
+    Check((await Type("han'ei\r")).Commit == "反映", "Explicit syllable boundary");
+    await engine.ConvertAsync("はんえい");
+    Check(File.ReadAllBytes(local).SequenceEqual(saved), "A different reading is not a word correction");
+    Console.WriteLine("PASS: HANNEI direct 反映, Space 繁栄, context, boundaries, editing and dictionary");
+
+    var split = await Type("han'nei");
     Check(split.Kana == "はんねい" && split.Live.EndsWith("寧"), split.Live);
     Focus(await Type(Composer.Right.ToString()), split.Live, split.Live[..^1], 0);
     var joined = await Type(Composer.ExtendRight.ToString());
@@ -219,18 +250,28 @@ try
     Focus(await Type(" "), "反映", "反映", 0);
     Check(!session.HasLiveCorrections && (await Type("surutoutenaiyo\r")).Commit == "反映すると打てないよ",
         "Keep the joined spelling before a typed suffix");
-    Focus(await Type("hannei" + Composer.ExtendLeft + "  "), "繁栄", "繁栄", 0);
+    Focus(await Type("han'nei" + Composer.ExtendLeft + "  "), "繁栄", "繁栄", 0);
     Check((await Type("wonegau\r")).Commit == "繁栄を願う", "Commit joined candidate from last clause");
-    Focus(await Type("hannei" + Composer.Right + "  "), "半寧", "半", 0);
+    Focus(await Type("han'nei" + Composer.Right + "  "), "半寧", "半", 0);
     Focus(await Type(Composer.ExtendRight + " "), "反映", "反映", 0);
     Check((await Type("\r")).Commit == "反映", "Join after selecting 半");
-    var middle = await Type("setteiwohanneisuru." + Composer.Right + Composer.Right + Composer.ExtendRight);
+    var middle = await Type("setteiwohan'neisuru." + Composer.Right + Composer.Right + Composer.ExtendRight);
     Focus(middle, "設定をはん寧する。", "はん寧", 3);
     var reflect = (char)(Composer.FirstCandidate + Array.IndexOf(middle.Options, "反映"));
     Focus(await Type(reflect.ToString()), "設定を反映する。", "反映", 3);
     Check((await Type("\r")).Commit == "設定を反映する。", "Only replace the selected span");
     await engine.ConvertAsync("はんえい");
     Check(File.ReadAllBytes(local).SequenceEqual(saved), "A joined range is not a word correction");
+    WordBook.Save(local, [new("はんねい", ["潘寧"])]);
+    Check((await Type("hannei\r")).Commit == "潘寧", "A fixed spelling takes priority");
+    WordBook.Save(local, [new("は", ["は", "ハ"])]);
+    var prefixMenu = await Type("ha" + Composer.Right);
+    var ha = (char)(Composer.FirstCandidate + Array.IndexOf(prefixMenu.Options, "ハ"));
+    Check((await Type(ha + "nnei")).Live == "ハん寧", "Keep selected ハ and syllabic ん");
+    Focus(await Type(Composer.ExtendRight.ToString()), "ハん寧", "ハん寧", 0);
+    Focus(await Type(" "), "反映", "反映", 0);
+    Check(!session.HasLiveCorrections && (await Type(" \r")).Commit == "繁栄", "Join across a learned fragment");
+    WordBook.Save(local, WordBook.Examples);
     var campus = await Type("toukyoudaigaku" + Composer.ExtendRight);
     Focus(campus, "東京大学", "東京大学", 0);
     Check(campus.Options.Contains("とうきょうだいがく") && campus.Options.Contains("東京大學"), "Combined dictionary lookup");
@@ -246,8 +287,7 @@ try
     session.Reset();
     Check((await Type("unnei" + Composer.ExtendRight)).Options.Contains("運営"), "Alternate reading for another word");
     session.Reset();
-    Check((await Type("han'ei\r")).Commit == "反映", "Explicit syllable boundary");
-    Console.WriteLine("PASS: Shift+arrows join and shrink clauses, including HANNEI, without learning fragments");
+    Console.WriteLine("PASS: Shift+arrows join and shrink clauses without learning fragments");
 
     // Windows splits てん + ぶ. Corrections learned for those fragments
     // must not prevent selecting the whole noun or the following 才.

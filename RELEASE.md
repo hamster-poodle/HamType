@@ -1,12 +1,12 @@
-# HamType 0.1.0 Preview 18
+# HamType 0.1.0 Preview 19
 
-**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.18/HamType-0.1.0-preview.18-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.18/HamType-0.1.0-preview.18-Windows-x64.zip.sha256)
+**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.19/HamType-0.1.0-preview.19-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.19/HamType-0.1.0-preview.19-Windows-x64.zip.sha256)
 
-**[音声入力も使えるセット版（HamType Preview 18 ＋ KoeType Beta 14）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.18/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.18/HamType-KoeType-Windows-x64.zip.sha256)
+**[音声入力も使えるセット版（HamType Preview 19 ＋ KoeType Beta 14）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.19/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.19/HamType-KoeType-Windows-x64.zip.sha256)
 
-## Shift + ← / → で複数の文節をまとめて変換
+## `hannei` での「反映」「繁栄」変換を改善
 
-`hannei` が「はん寧」と出たら、**Shift + →** で全体を選び、**Space** や **↑ / ↓** で「反映」「繁栄」を選べます。
+`hannei` と打つと「反映」、続けて **Space** を1回押すと「繁栄」になります。`hanneisuruto` で「反映すると」と入力できます。区切りを明示する `han'ei` も使えます。
 
 変換中に **← / →** で片方を選んだあと、**Shift + ← / →** で隣まで範囲を広げ、逆方向で縮められます。何も選んでいないときは **Shift + →** で先頭の2文節、**Shift + ←** で末尾の2文節をまとめて選べます。
 
@@ -37,4 +37,4 @@ Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 1
 
 **削除**は別の入力方式に切り替えてから `Uninstall.cmd` を実行します。設定と辞書は残ります。
 
-[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.18/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.18/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)
+[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.19/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.19/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)

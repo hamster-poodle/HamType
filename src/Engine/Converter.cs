@@ -108,10 +108,11 @@ public sealed class Converter : IDisposable
         return choices.Count == 0 ? formsForInput : [.. choices, .. formsForInput, .. remaining];
     }
 
-    internal sealed class Work(string kana, Part[]? previous)
+    internal sealed class Work(string kana, Part[]? previous, string? keys)
     {
         public readonly string Kana = kana;
         public readonly Part[]? Previous = previous;
+        public readonly string? Keys = keys;
         readonly CancellationTokenSource cancellation = new();
         public bool Cancelled => cancellation.IsCancellationRequested;
         public CancellationToken Token => cancellation.Token;
@@ -120,9 +121,9 @@ public sealed class Converter : IDisposable
         public readonly TaskCompletionSource<Frame> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    internal Work Schedule(string kana, Frame? previous = null)
+    internal Work Schedule(string kana, Frame? previous = null, string? keys = null)
     {
-        Work work = new(kana, previous?.Parts.Any(p => p.BeforeChoice != null) == true ? previous.Parts : null);
+        Work work = new(kana, previous?.Parts.Any(p => p.BeforeChoice != null) == true ? previous.Parts : null, keys);
         if (kana.Length == 0) work.Result.SetResult(new("", []));
         else queue.Add(japanese => Process(japanese, work));
         return work;
@@ -134,14 +135,16 @@ public sealed class Converter : IDisposable
 
     public Task<Frame> ConvertAsync(string kana) => Schedule(kana).Result.Task;
 
-    Part[] Automatic(WindowsJapanese? japanese, string kana)
+    Part[] Automatic(WindowsJapanese? japanese, string kana, Work? work = null)
     {
-        var parts = Analyze(japanese, kana);
-        // MS-IME can split はんねい into は / ん / ねい. A standalone
-        // syllabic nasal belongs to the preceding phrase for navigation.
+        var parts = Analyze(japanese, kana, work);
         for (int i = 1; i < parts.Length; i++)
-            if (parts[i] is { Kind: PartKind.Phrase, Kana: "ん" } && parts[i - 1].Kind == PartKind.Phrase)
-                parts[i] = parts[i] with { Kind = PartKind.Continuation };
+        {
+            // The い belongs to the comparison. Keep Windows' 半値 instead
+            // of rescoring it as a name (半根) in this short context.
+            if (parts[i - 1] is { Kana: "はんね", Value: "半値", Forms.Length: 1 } price && parts[i].Value is "以下" or "以上")
+                parts[i - 1] = price with { Common = false };
+        }
         if (!kana.Contains("てんぶ", StringComparison.Ordinal)) return parts;
 
         // Windows has no 天賦 under this reading. Offer whole-word spellings
@@ -156,11 +159,30 @@ public sealed class Converter : IDisposable
         return parts;
     }
 
-    Part[] Analyze(WindowsJapanese? japanese, string kana)
+    Part[] Analyze(WindowsJapanese? japanese, string kana, Work? work)
     {
         if (japanese == null) return book.Match([new(kana, kana)]);
         var words = japanese.Convert(kana);
-        if (!kana.Contains("たんに", StringComparison.Ordinal)) return book.Match(words);
+        // Only the ambiguous keystrokes hannei can stand for はんえい.
+        // Explicit han'nei and hannnei have the same kana but keep the ナ row.
+        HashSet<int>? hannei = null;
+        if (work?.Keys is { } keys && kana.Contains("はんねい", StringComparison.Ordinal) && keys.Contains("hannei", StringComparison.Ordinal))
+        {
+            List<(int Key, int Kana)> boundaries = [];
+            Romaji.Parse(keys, true, Latin, 0, boundaries);
+            hannei = boundaries.Where(b => keys.AsSpan(b.Key).StartsWith("hannei", StringComparison.Ordinal))
+                .Select(b => b.Kana).ToHashSet();
+            // A chosen prefix such as ハ must not leave んねい to be parsed
+            // in isolation. Keep the original segmentation around that edit.
+            int offset = 0;
+            foreach (var part in work.Previous ?? [])
+            {
+                if (part.BeforeChoice != null)
+                    hannei.RemoveWhere(start => start < offset + part.Kana.Length && start + 4 > offset);
+                offset += part.Kana.Length;
+            }
+        }
+        if (hannei == null && !kana.Contains("たんに", StringComparison.Ordinal)) return book.Match(words);
 
         // Require both word boundaries. Windows may split たん + に before
         // a verb, but 簡単に and 担任 must keep their original segmentation.
@@ -172,6 +194,18 @@ public sealed class Converter : IDisposable
             {
                 alternate ??= kana.ToCharArray();
                 alternate[at + 2] = 'い';
+            }
+            else if (hannei?.Contains(at) == true && kana.AsSpan(at).StartsWith("はんねい", StringComparison.Ordinal))
+            {
+                // Keep 半値 + 以下/以上 intact. A following particle or する
+                // can also be misread as part of ネイト or 意思.
+                int end = at;
+                for (int j = i; end < at + 4; j++) end += words[j].Reading.Length;
+                if (end == at + 4 || kana[at + 4] is 'と' or 'し')
+                {
+                    alternate ??= kana.ToCharArray();
+                    alternate[at + 2] = 'え';
+                }
             }
             at += words[i].Reading.Length;
         }
@@ -187,6 +221,11 @@ public sealed class Converter : IDisposable
             var original = kana.Substring(at, word.Reading.Length);
             at += word.Reading.Length;
             if (original == word.Reading) continue;
+            if (original == "はんねい" && word is { Reading: "はんえい", Value: "反映" or "繁栄" })
+            {
+                parsed[i] = word with { Reading = original };
+                continue;
+            }
             if (original != "たんに" || word.Reading != "たんい") return book.Match(words);
             // A plain noun can form a compound (単位時間); a verbal noun
             // (説明する), verb or adjective can begin a predicate.
@@ -197,6 +236,11 @@ public sealed class Converter : IDisposable
         var parts = book.Match(parsed);
         for (int i = 0; i < parts.Length; i++)
         {
+            if (parts[i] is { Kana: "はんねい", Value: "反映" or "繁栄", Kind: PartKind.Word } joined)
+            {
+                parts[i] = joined with { Forms = ["反映", "繁栄"], Pick = joined.Value == "繁栄" ? 1 : 0, IsRange = true };
+                continue;
+            }
             if (parts[i] is not { Kana: "たんに", Kind: PartKind.Word or PartKind.Phrase }) continue;
             // A bound particle requires the noun even if the model prefers
             // the adverb. Both spellings remain available for manual edits.
@@ -208,8 +252,8 @@ public sealed class Converter : IDisposable
 
     Frame Convert(WindowsJapanese? japanese, Work work)
     {
-        var sentence = Automatic(japanese, work.Kana);
-        if (work.Previous == null) return new(work.Kana, sentence);
+        var sentence = Automatic(japanese, work.Kana, work);
+        if (work.Previous == null) return Finish(sentence);
 
         // Overlay choices on the full analysis. Re-converting the gap between
         // two names in isolation can turn the honorific and particle さんと into 三都.
@@ -242,7 +286,22 @@ public sealed class Converter : IDisposable
             offset += part.Kana.Length;
         }
         Append(start, work.Kana.Length);
-        return new(work.Kana, parts.ToArray());
+        return Finish(parts.ToArray());
+
+        Frame Finish(Part[] result)
+        {
+            // Group a standalone ん after applying manual choices and the
+            // dictionary, both of which can replace は in は / ん / ねい.
+            for (int i = 1; i < result.Length; i++)
+            {
+                if (result[i] is not { Kind: PartKind.Phrase, Kana: "ん" }) continue;
+                var head = result[i - 1];
+                if (head.Kind != PartKind.Phrase && !(head.Selectable && head.Kana is [>= 'ぁ' and <= 'ゖ'])) continue;
+                result[i - 1] = head with { Kind = PartKind.Phrase };
+                result[i] = result[i] with { Kind = PartKind.Continuation };
+            }
+            return new(work.Kana, result);
+        }
     }
 
     // The settings UI and IME run independently. Check only for ambiguous words,
@@ -310,8 +369,10 @@ public sealed class Converter : IDisposable
     // block the scorer for other sentences nor drop a word from this one.
     async Task Prepare(Work work, Frame frame)
     {
+        // Score the combined noun as a homophone of はんえい. The original
+        // はんねい spellings belong only in the manual menu.
         async Task<Query> Lookup(int start, int end, Part word) =>
-            new(start, end, word, await Candidates(word.Kana).ConfigureAwait(false));
+            new(start, end, word, word.IsRange ? word.Forms : await Candidates(word.Kana).ConfigureAwait(false));
         try
         {
             List<Task<Query>> queries = [];
@@ -396,7 +457,9 @@ public sealed class Converter : IDisposable
                 if (choice == (q.End > q.Start + 1 ? q.Word.Value : frame.Parts[q.Start].Value)) continue;
                 updated ??= frame.Parts.ToList();
                 updated.RemoveRange(q.Start, q.End - q.Start);
-                updated.Insert(q.Start, q.Word.WithOptions(q.Options, choice));
+                updated.Insert(q.Start, q.Word.IsRange
+                    ? q.Word with { Pick = Array.IndexOf(q.Word.Forms, choice) }
+                    : q.Word.WithOptions(q.Options, choice));
             }
             return updated != null ? frame with { Parts = updated.ToArray(), Ranked = true } :
                 ordinary.Count > 0 ? frame with { Ranked = true } : frame;
