@@ -6,7 +6,9 @@
 - Shiftを離し、`AI` に続けて `wotsukau` と打つと「AIを使う」になります。途中で英数に切り替えたり、Enterを押したりする必要はありません。
 - 小文字の `ai` は「あい」と読み、`aishiteru` は「愛してる」に変換されます。
 
-**[音声入力も使えるセット版（HamType ＋ KoeType）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.16/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.16/HamType-KoeType-Windows-x64.zip.sha256)
+**[音声入力も使えるセット版（HamType Preview 16 ＋ KoeType Beta 12）](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.12/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.12/HamType-KoeType-Windows-x64.zip.sha256)
+
+上のリンクは、音声入力の初回の待ち時間を短くし、入力先が変わったときに認識結果をコピーできるようにしたセット版です。下のAssetsのセット版にはKoeType Beta 11が入っています。
 
 音声入力は展開したフォルダの `KoeType.exe` で使えます。録音キーは設定で変更できます。音声入力だけなら `Install.cmd` は不要です。
 
