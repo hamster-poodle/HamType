@@ -588,6 +588,43 @@ static void test(const wchar_t* path, bool update) {
         key(vk);
         keyboard[VK_SHIFT] = 0;
     };
+    for (int arrow : {VK_LEFT, VK_RIGHT}) {
+        type("HANNEI");
+        expect(ctx.Get(), owner, L"反映");
+        shifted(arrow);
+        clause(L"反映", L"反映");
+        key(VK_SPACE);
+        clause(L"繁栄", L"繁栄");
+        key(VK_ESCAPE);
+        expect(ctx.Get(), owner, L"");
+        expectCommitted(ctx.Get());
+    }
+    type("TOUKYOUDAIGAKUNYUUGAKU");
+    keyboard[VK_SHIFT] = 0x80;
+    for (int modifier : {VK_SHIFT, VK_LSHIFT, VK_RSHIFT})
+        if (accepts(modifier, 1)) throw std::runtime_error("Shift alone must not end composition");
+    key(VK_RIGHT);
+    // The user's dictionary can prefer 入學. Neither spelling should change while selecting.
+    if (!pumpUntil([&] {
+        auto value = text(ctx.Get(), owner);
+        return value == L"東京大学入学" || value == L"東京大学入學";
+    }, 8000)) throw std::runtime_error("Missing three-clause conversion");
+    auto three = text(ctx.Get(), owner);
+    clause(three.c_str(), L"東京大学");
+    key(VK_RIGHT);
+    clause(three.c_str(), three.c_str());
+    key(VK_LEFT);
+    clause(three.c_str(), L"東京大学");
+    keyboard[VK_SHIFT] = 0;
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
+    std::cout << "PASS: TSF Shift+arrows keep one clause editable and extend to three without committing" << std::endl;
+    type("TOUKYOUDAIGAKU");
+    key(VK_F6);
+    shifted(VK_LEFT);
+    clause(L"とうきょうだいがく", L"とうきょうだいがく");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
     type("TOUKYOUDAIGAKU");
     key(VK_RIGHT);
     clause(L"東京大学", L"東京");
@@ -921,8 +958,8 @@ static void test(const wchar_t* path, bool update) {
     expectCommitted(ctx.Get());
     auto lead = prefix + accepted + L"!123";
     for (int arrow : {VK_LEFT, VK_DOWN}) {
-        type("HASHI");
-        lead += L"橋";
+        type(arrow == VK_LEFT ? "4" : "HASHI");
+        lead += arrow == VK_LEFT ? L"4" : L"橋";
         expect(ctx.Get(), owner, lead + L"後");
         keyboard[VK_SHIFT] = 0x80;
         key(arrow, 0, false);

@@ -387,7 +387,7 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
     }
 
     wchar_t mapKey(WPARAM vk, LPARAM lp) {
-        if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU) return Pass;
+        if (vk == VK_SHIFT || vk == VK_LSHIFT || vk == VK_RSHIFT || vk == VK_CONTROL || vk == VK_MENU) return Pass;
         if (GetKeyState(VK_CONTROL) < 0 || GetKeyState(VK_MENU) < 0 ||
             GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0) return composition ? Flush : Pass;
         if (composition && (!submitted || vk == VK_BACK)) {

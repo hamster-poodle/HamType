@@ -282,9 +282,38 @@ try
     Focus(await Type(Composer.ExtendLeft.ToString()), three.Live, "今日の天気", 0);
     Focus(await Type(Composer.Right.ToString()), three.Live, "天気", 3);
     session.Reset();
-    var separated = await Type("hashi,hashi" + Composer.Right);
-    Focus(await Type(Composer.ExtendRight.ToString()), separated.Live, separated.Live.Split('、')[0], 0);
-    session.Reset();
+    foreach (char arrow in new[] { Composer.ExtendRight, Composer.ExtendLeft })
+    {
+        Focus(await Type("hannei" + arrow), "反映", "反映", 0);
+        Focus(await Type(" "), "繁栄", "繁栄", 0);
+        Check((await Type("\x1b")).Live == "", "Single clause must remain cancellable");
+        foreach (char script in new[] { Composer.Hiragana, Composer.Katakana })
+        {
+            string kana = script == Composer.Hiragana ? "とうきょうだいがく" : "トウキョウダイガク";
+            var selectedKana = await Type("toukyoudaigaku" + script + arrow);
+            Focus(selectedKana, kana, kana, 0);
+            int school = Array.IndexOf(selectedKana.Options, "東京大学");
+            Check(school >= 0, "Missing kanji after selecting kana");
+            Focus(await Type(((char)(Composer.FirstCandidate + school)).ToString()), "東京大学", "東京大学", 0);
+            Check(!session.HasLiveCorrections, "Joining kana must not train the dictionary");
+            session.Reset();
+        }
+        await Type("toukyoudaigaku");
+        Focus(await Type("\b" + arrow), "東京だいが", "東京だいが", 0);
+        session.Reset();
+        var separated = await Type("hashi,hashi");
+        int start = arrow == Composer.ExtendRight ? 0 : separated.Live.IndexOf('、') + 1;
+        string side = separated.Live.Split('、')[start == 0 ? 0 : 1];
+        Focus(await Type(arrow.ToString()), separated.Live, side, start);
+        Focus(await Type(arrow.ToString()), separated.Live, side, start);
+        session.Reset();
+        foreach (string raw in new[] { "123", "github", "github.com", "youchuuigo" })
+        {
+            await Type(raw);
+            Check(!(await Type(arrow.ToString())).Choosing, $"Shift selected literal or fixed text: {raw}");
+            session.Reset();
+        }
+    }
     Check((await Type("unnei" + Composer.ExtendRight)).Options.Contains("運営"), "Alternate reading for another word");
     session.Reset();
     Console.WriteLine("PASS: Shift+arrows join and shrink clauses without learning fragments");

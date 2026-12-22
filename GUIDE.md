@@ -67,7 +67,7 @@
 
 **分かれた文節をまとめて変換する**：「東京」と「大学」に分かれたときは、**Shift + →** で「東京大学」全体を選び、**Space** や **↑ / ↓** で候補を選べます。そのまま続きを打つか、**Enter** で確定します。
 
-何も選んでいないときは **Shift + →** で先頭の2文節、**Shift + ←** で末尾の2文節をまとめて選べます。文の途中では、**← / →** で片方を選び、**Shift** を押しながら隣の文節の方向に矢印を押します。逆方向に押すと範囲が縮みます。
+何も選んでいないときは **Shift + →** で先頭の2文節、**Shift + ←** で末尾の2文節をまとめて選べます。文の途中では、**← / →** で片方を選び、**Shift** を押しながら隣の文節の方向に矢印を押します。同じ方向で範囲を広げ、逆方向で縮めます。隣がないときもその1文節を選択し、確定しません。数字だけの入力やURLでは、入力先のアプリにキーを渡します。
 
 **ひらがなとカタカナ**は、候補一覧の1行目と2行目です。「青井」のまま一覧を開くと、上から「あおい」「アオイ」「青井」と並びます。**↑** 1回で「アオイ」、もう1回で「あおい」を選べます。
 
@@ -135,7 +135,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.19-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.20-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -144,7 +144,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.19-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.20-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）
@@ -165,7 +165,7 @@ Press **←** to select the last clause or **→** to select the first. Either k
 
 Type `hannei` for 反映, then press **Space** once for 繁栄. `hanneisuruto` converts to 反映すると. You can also type `han'ei` to mark the syllable boundary.
 
-With nothing selected, **Shift + →** selects the first two clauses and **Shift + ←** selects the last two. After selecting a clause with **← / →**, use **Shift + ← / →** to expand or shrink the selection. For example, if 東京 and 大学 are separate, you can select and convert 東京大学 as one word. Manually combined clauses are not learned as words in the shared dictionary.
+With nothing selected, **Shift + →** selects the first two clauses and **Shift + ←** selects the last two. Press again in the same direction to expand the selection or in the opposite direction to shrink it. If there is no adjacent clause, the single clause stays selected without committing. For example, if 東京 and 大学 are separate, you can select and convert 東京大学 as one word. Manually combined clauses are not learned as words in the shared dictionary. For digits alone and URLs, the app handles the shortcut.
 
 After 。, ！, ？ or 、, press **←** to edit the preceding word without deleting the punctuation. For example, in して見た！, select 見た and click みた to get してみた！. Starting the next sentence after 。, ！ or ？ commits the previous one. A comma keeps the sentence open. Press **Space** immediately after `!` to choose an emoji.
 

@@ -37,6 +37,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         // Keep trailing punctuation out of the reading and its asynchronous analysis.
         public string Stop = "";
         public bool HasText => Raw.Length != 0 || Stop.Length != 0;
+        static bool IsKana(string text) => text.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー');
         static readonly string[] marks = WindowsCandidates.Exclamations;
         int MarkIndex => Stop.Length == 0 ? -1 : Array.FindIndex(marks, m => Stop.EndsWith(m, StringComparison.Ordinal));
         public bool HasMark => MarkIndex >= 0;
@@ -229,7 +230,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 for (int i = 0; i < parts.Count; i++)
                     if (parts[i].BeforeChoice == null) parts[i] = parts[i] with { BeforeChoice = parts[i].Value };
                 string fragment = kana[start..];
-                parts.Add(new(fragment, [fragment], 0));
+                parts.Add(new(fragment, [fragment], 0) { Kind = IsKana(fragment) ? PartKind.Word : PartKind.Fixed });
             }
             formedKeys = Romaji.KeysForPrefix(Keys, kana, latin);
             Formed = kana.Length;
@@ -301,7 +302,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 if (target != null && index < target.Forms.Length) Pick(index - target.Pick);
                 return;
             }
-            if (Override != 0 && key is Left or Right or ExtendLeft or ExtendRight) return;
+            if (Override != 0 && key is Left or Right) return;
             var action = key switch
             {
                 Left or ExtendLeft => ConversionKey.Left,
@@ -324,11 +325,27 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             }
             if (key is ExtendLeft or ExtendRight)
             {
+                if (Override == Latin) return;
+                if (Override is Hiragana or Katakana)
+                {
+                    // Preserve the visible F6/F7 spelling as the starting point
+                    // for each clause without turning the script change into a correction.
+                    Last = Last with { Parts = Array.ConvertAll(Last.Parts, p =>
+                    {
+                        string value = Override == Hiragana ? p.Kana : Romaji.Katakana(p.Kana);
+                        return p with { Forms = p.Selectable ? [value, ..p.Forms] : [value],
+                            Pick = 0, CandidateStart = 0, BeforeChoice = null };
+                    }) };
+                }
                 // From the caret, enter at the near end and include its neighbor.
                 int from = selected < 0 ? next : selected;
                 if (selected < 0) next = Move(from).Index;
-                if (key == ExtendLeft ? next >= from : next <= from) return;
-                Select(converter, selected < 0 ? from : anchor, next);
+                if (key == ExtendLeft ? next < from : next > from)
+                    Select(converter, selected < 0 ? from : anchor, next);
+                // An empty selection hands the arrow to the host and commits.
+                // Keep the starting clause if there's no joinable neighbor.
+                if (selected < 0 && IsKana(Last.Parts[from].Kana))
+                    Select(converter, from, from);
                 return;
             }
             if (target != null && next == selected)
@@ -349,8 +366,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 // Include inflections and intervening particles, but never cross
                 // a fixed spelling, a separator or a literal Latin token.
                 var span = Last.Parts[Math.Min(origin, next)..end];
-                if (span.Any(p => !p.Selectable && p.Kind != PartKind.Continuation ||
-                    !p.Kana.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー'))) return;
+                if (span.Any(p => !p.Selectable && p.Kind != PartKind.Continuation || !IsKana(p.Kana))) return;
                 word = new(string.Concat(span.Select(p => p.Kana)), [string.Concat(span.Select(p => p.Value))], 0)
                     { IsRange = true };
             }

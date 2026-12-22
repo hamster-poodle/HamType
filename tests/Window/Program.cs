@@ -373,6 +373,17 @@ static class TestWindow
                     KeyDown(Key.Escape);
                     await Expect("");
                     Console.WriteLine("PASS: WPF HANNEI defaults to 反映, one Space selects 繁栄, original reading available");
+                    foreach (Key arrow in new[] { Key.Left, Key.Right })
+                    {
+                        Type("hannei");
+                        await Expect("反映");
+                        KeyDown(arrow, shift: true);
+                        await Target("反映", 0, "繁栄");
+                        KeyDown(Key.Space);
+                        await Target("繁栄", 0, "反映");
+                        KeyDown(Key.Escape);
+                        await Expect("");
+                    }
                     Type("toukyoudaigaku");
                     KeyDown(Key.Right);
                     await Target("東京", 0, "とうきょう");
