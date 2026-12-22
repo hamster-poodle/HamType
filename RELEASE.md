@@ -2,7 +2,7 @@
 
 **[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.17/HamType-0.1.0-preview.17-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.17/HamType-0.1.0-preview.17-Windows-x64.zip.sha256)
 
-**[音声入力も使えるセット版（HamType Preview 17 ＋ KoeType Beta 13）](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.13/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.13/HamType-KoeType-Windows-x64.zip.sha256)
+**[音声入力も使えるセット版（HamType Preview 17 ＋ KoeType Beta 14）](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.14/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.14/HamType-KoeType-Windows-x64.zip.sha256)
 
 ## 新版をWindowsの通知でお知らせ
 
