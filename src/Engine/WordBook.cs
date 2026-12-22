@@ -72,8 +72,36 @@ public sealed class WordBook
 
     public static bool IsDataError(Exception ex) => CorrectionDictionary.IsDataError(ex);
 
+    internal string[]? Candidates(string kana, string display) =>
+        index.Candidates(kana, display) is { } forms && CorrectionDictionary.FitsIme(forms) ? forms : null;
+
+    static void SeparateDays(List<Morph> words)
+    {
+        static bool Day(string value) => value is "一昨日" or "昨日" or "明日" or "明後日";
+        for (int i = 0; i < words.Count; i++)
+        {
+            var word = words[i];
+            // Windows can switch from 今日 to the nominal suffix 協 when より becomes よりも.
+            if (word.IsNoun && word.Value.EndsWith('協') && Day(word.Value[..^1]) && word.Reading.Length > 3 &&
+                word.Reading.EndsWith("きょう", StringComparison.Ordinal))
+            {
+                word = word with { Reading = word.Reading[..^3], Value = word.Value[..^1] };
+                words.Insert(i + 1, new("きょう", "今日", Pos: 104));
+            }
+            if (i + 1 >= words.Count || !Day(word.Value)) continue;
+            var next = words[i + 1];
+            // Keep 今日 visible through the first よ of より. A following する or を restores 供与.
+            if (i + 2 == words.Count && next is { Reading: "きょうよ", Value: "供与" })
+                next = next with { Value = "今日よ" };
+            else if (next is not { Reading: "きょう", Value: "今日" }) continue;
+            words[i] = word with { InExpression = true };
+            words[i + 1] = next with { InExpression = true };
+        }
+    }
+
     internal Part[] Match(List<Morph> words)
     {
+        SeparateDays(words);
         List<Part> parts = [];
         for (int i = 0; i < words.Count;)
         {
@@ -81,12 +109,16 @@ public sealed class WordBook
             string kana = "", display = "";
             Part? best = null;
             int end = i + 1;
+            bool spansDays = false;
             for (int j = i; j < words.Count; j++)
             {
                 kana += words[j].Reading;
                 display += words[j].Value;
                 if (kana.Length > index.LongestKey && display.Length > index.LongestKey) break;
-                if (index.Candidates(kana, display) is not { } localGroup || !CorrectionDictionary.FitsIme(localGroup)) continue;
+                if (j > i && words[j] is { InExpression: true, Reading: "きょう" or "きょうよ" }) spansDays = true;
+                if (Candidates(kana, display) is not { } localGroup) continue;
+                // Learned alternatives must not rejoin the dates. Keep looking for longer fixed entries.
+                if (spansDays && localGroup.Length > 1) continue;
                 if (localGroup.Length == 1)
                     best = new(kana, localGroup, 0);
                 else

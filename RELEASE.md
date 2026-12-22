@@ -1,8 +1,15 @@
-# HamType 0.1.0 Preview 20
+# HamType 0.1.0 Preview 21
 
-**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.20/HamType-0.1.0-preview.20-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.20/HamType-0.1.0-preview.20-Windows-x64.zip.sha256)
+**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-0.1.0-preview.21-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-0.1.0-preview.21-Windows-x64.zip.sha256)
 
-**[音声入力も使えるセット版（HamType Preview 20 ＋ KoeType Beta 14）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.20/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.20/HamType-KoeType-Windows-x64.zip.sha256)
+**[音声入力も使えるセット版（HamType Preview 21 ＋ KoeType Beta 14）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-KoeType-Windows-x64.zip.sha256)
+
+## 「明日今日」の連続入力時の誤表示を修正
+
+「あしたきょうよりも〜」と続けて入力した際、途中の「きょう」が接尾語「協」として扱われて前の「明日」と結合し、「明日協よりも〜」と誤表示される問題を修正しました。
+
+- `ashitakyouyorimosukininareru` と続けて「明日今日よりも好きになれる」と打てます。
+- 「明日」と「今日」を個別に選択できます。
 
 ## 変換中の Shift + ← / → で確定されてしまう問題を修正
 
@@ -39,4 +46,4 @@ Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 1
 
 **削除**は別の入力方式に切り替えてから `Uninstall.cmd` を実行します。設定と辞書は残ります。
 
-[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.20/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.20/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)
+[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.21/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.21/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)

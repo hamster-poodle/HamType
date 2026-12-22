@@ -353,6 +353,10 @@ static class TestWindow
                         throw new Exception("Mode switch and clicked name should share one group");
                     editor.Clear();
                     Console.WriteLine("PASS: WPF direct arrows, moving highlight, name correction and commit before a suffix");
+                    Type("ashitakyouyorimosukininareru");
+                    KeyDown(Key.Return);
+                    await Expect("明日今日よりも好きになれる");
+                    editor.Clear();
                     Type("hannei");
                     await Expect("反映");
                     if (popup.IsOpen || editor.SelectionLength != 0) throw new Exception("Unrequested HANNEI selection");

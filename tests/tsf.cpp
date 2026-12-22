@@ -588,6 +588,21 @@ static void test(const wchar_t* path, bool update) {
         key(vk);
         keyboard[VK_SHIFT] = 0;
     };
+    type("ASHITAKYOU");
+    expect(ctx.Get(), owner, L"明日今日");
+    type("YORIMOSUKININARERU");
+    const auto dates = L"明日今日よりも好きになれる";
+    expect(ctx.Get(), owner, dates);
+    key(VK_RIGHT);
+    clause(dates, L"明日");
+    key(VK_RIGHT);
+    clause(dates, L"今日");
+    shifted(VK_LEFT);
+    clause(dates, L"明日今日");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
+    expectCommitted(ctx.Get());
+    std::cout << "PASS: TSF consecutive days convert directly and remain independently selectable" << std::endl;
     for (int arrow : {VK_LEFT, VK_RIGHT}) {
         type("HANNEI");
         expect(ctx.Get(), owner, L"反映");

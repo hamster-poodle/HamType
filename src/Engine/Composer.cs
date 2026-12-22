@@ -383,7 +383,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 return;
             }
 
-            candidates = target.IsRange ? converter.RangeCandidates(target.Kana) : converter.Candidates(target.Kana);
+            candidates = target.IsRange ? converter.RangeCandidates(target) : converter.Candidates(target.Kana);
             firstStep = delta;
         }
     }

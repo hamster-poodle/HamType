@@ -368,7 +368,53 @@ try
     Check((await Type("tenbunosaiwo\r")).Commit == "天部の祭を", "Explicit reading must win");
     Console.WriteLine("PASS: 天賦の才 with and without learned fragments, word selection and continuation");
 
+    const string dateKeys = "ashitakyouyorimosukininareru";
+    const string dateText = "明日今日よりも好きになれる";
+    Entry[] dayPair = [new("あしたきょう", ["明日協", "明日今日"])];
+    foreach (var rows in new[] { Array.Empty<Entry>(), dayPair })
+    {
+        WordBook.Save(local, rows);
+        var beforeDates = File.ReadAllBytes(local);
+        var dateCommit = await Type(dateKeys + "\r");
+        Check(dateCommit.Commit == dateText, $"Immediate Enter with {rows.Length} entries: {dateCommit.Commit}");
+        foreach (string chunk in new[] { "ashitakyou", "yo", "ri", "mo", "su", "ki", "ni", "na", "re", "ru" })
+        {
+            var live = await Type(chunk);
+            Check(live.Live.StartsWith("明日今日") && !live.Choosing && live.Commit == "", $"{live.Kana} → {live.Live}");
+        }
+        Focus(await Type(Composer.Right.ToString()), dateText, "明日", 0);
+        Focus(await Type(Composer.Right.ToString()), dateText, "今日", 2);
+        Focus(await Type(Composer.ExtendLeft.ToString()), dateText, "明日今日", 0);
+        Check((await Type("\r")).Commit == dateText && File.ReadAllBytes(local).SequenceEqual(beforeDates),
+            "Browsing adjacent days must not change the dictionary");
+        Check((await Type("ashitakyounoyotei\r")).Commit == "明日今日の予定", "Keep two date nouns before の");
+    }
+    var today = await Type("ashitakyou" + Composer.Left);
+    Focus(today, "明日今日", "今日", 2);
+    int capital = Array.IndexOf(today.Options, "京");
+    Check(capital >= 0 && (await Type((char)(Composer.FirstCandidate + capital) + "yorimo")).Live == "明日京よりも",
+        "Preserve a manual choice while typing");
+    session.Reset();
+    WordBook.Save(local, [new("", ["明日今日", "明日・今日"])]);
+    var days = await Type("ashitakyou" + Composer.Right);
+    Focus(days, "明日今日", "明日", 0);
+    var range = await Type(Composer.ExtendRight.ToString());
+    Check(range.Options.Contains("明日・今日"), "A manual range should still offer the registered pair");
+    session.Reset();
+    WordBook.Save(local, [..dayPair, new("あした", ["あした"]), new("あしたきょうよりも", ["日程比較"])]);
+    Check((await Type("ashitakyou\r")).Commit == "あした今日", "Keep an individual fixed spelling");
+    Check((await Type("ashitakyouyorimo\r")).Commit == "日程比較", "Keep looking for a longer fixed spelling");
+    WordBook.Save(local, [new("あしたきょう", ["明日協"])]);
+    Check((await Type(dateKeys + "\r")).Commit == "明日協よりも好きになれる", "Keep a fixed spelling across days");
     WordBook.Save(local, []);
+    foreach (var (raw, expected) in new[] {
+        ("bokuha" + dateKeys, "僕は" + dateText), ("asattekyouyorimosukininareru", "明後日今日よりも好きになれる"),
+        ("ashitakyoutoniiku", "明日京都に行く"), ("ashitakyouryokusuru", "明日協力する"),
+        ("ashitakyouyosuru", "明日供与する"), ("ashitakyoushitsuniiku", "明日教室に行く"),
+        ("ashitakyougisuru", "明日協議する"), ("shakaijinn", "社会人"), ("noukyou", "農協")
+    })
+        Check((await Type(raw + "\r")).Commit == expected, $"Unexpected segmentation: {raw}");
+    Console.WriteLine("PASS: consecutive days stay separate during typing, selection and commit; preserve compounds and fixed names");
     const string longKeys = "shindomoderuwotsukattegazounoshindowosuiteishitekarajishinnoshindowohakaru";
     const string longText = "深度モデルを使って画像の深度を推定してから地震の震度を測る";
     var longCommit = await Type(longKeys + "\r");
@@ -416,6 +462,7 @@ try
         "The original should be the AI spelling shown before the click, not the Windows default");
     string config = Path.Combine(temp.FullName, "settings.json");
     new ConversionSettings { UseContext = false }.Save(config);
+    Check((await Type(dateKeys + "\r")).Commit == dateText, "Day boundaries must not depend on the scorer");
     var withoutAI = await Type("shindomoderu ");
     Focus(withoutAI, "震度モデル", "震度", 0);
     Check(withoutAI.Options.Contains("深度"), "Disabling automatic ranking lost the candidate list");

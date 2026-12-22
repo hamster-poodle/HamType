@@ -86,8 +86,9 @@ public sealed class Converter : IDisposable
 
     internal Task<IReadOnlyList<string>> Candidates(string kana) => dictionary.Lookup(kana);
 
-    internal async Task<IReadOnlyList<string>> RangeCandidates(string kana)
+    internal async Task<IReadOnlyList<string>> RangeCandidates(Part range)
     {
+        string kana = range.Kana;
         // Try each ambiguous nn + vowel boundary separately. Preserve the
         // Windows list for the original reading as well as the alternate.
         var original = Candidates(kana);
@@ -104,6 +105,8 @@ public sealed class Converter : IDisposable
             choices.Add(reading);
             remaining.AddRange(forms.Skip(2));
         }
+        // A learned pair can span two independently editable words.
+        if (book.Candidates(kana, range.Value) is { } personal) choices.AddRange(personal);
         var formsForInput = await original.ConfigureAwait(false);
         return choices.Count == 0 ? formsForInput : [.. choices, .. formsForInput, .. remaining];
     }
