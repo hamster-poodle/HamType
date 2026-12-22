@@ -17,6 +17,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
     public const char PreviousClause = '\x05', Left = '\x06', Right = '\x07', NextClause = '\t';
     // Unlike Space and Shift+Space, arrows never cycle scripts without a target.
     public const char Up = '\x10', Down = '\x11';
+    public const char ExtendLeft = '\x12', ExtendRight = '\x13';
     // Unlike Enter, releasing the editor must end the composition in this update.
     public const char Release = '\f';
     // The TSF adapter sends an absolute list index for a click, never a sequence of simulated keys.
@@ -42,7 +43,9 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         bool choosingMark;
         public bool Entered;
         public char Override;
-        int selected = -1, targetEnd;
+        // Shift moves the selected clause while the anchor stays in place.
+        int selected = -1, anchor = -1, targetEnd;
+        int TargetStart => Math.Min(anchor, selected);
         Part? target;
         readonly Queue<(char Key, string Kana)> requests = new();
         bool continuing;
@@ -60,7 +63,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             if (Choosing && !choosingMark) return false;
             int index = MarkIndex;
             if (index < 0) return false;
-            if (Raw.Length != 0 && key is Left or Right or NextClause or PreviousClause)
+            if (key is ExtendLeft or ExtendRight || Raw.Length != 0 && key is Left or Right or NextClause or PreviousClause)
             {
                 choosingMark = false;
                 return false;
@@ -152,7 +155,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 {
                     // Finish earlier edits before converting a typed suffix.
                     target = null;
-                    selected = -1;
+                    selected = anchor = -1;
                     if (requests.Count == 0) continuing = false;
                     Start(converter, requests.TryPeek(out var following) ? following.Kana : Reading.Kana);
                 }
@@ -250,7 +253,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             continuing = false;
             candidates = null;
             target = null;
-            selected = -1;
+            selected = anchor = -1;
         }
 
         public (Part? Choice, int Start, int Length) Choice(int prefix, int end)
@@ -272,7 +275,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 return (word.HasFullList ? word : word.WithOptions([], word.Value), 0, 0);
             }
             var choice = candidates == null ? target : null;
-            for (int i = 0; i < selected; i++) prefix += Last.Parts[i].Value.Length;
+            for (int i = 0; i < TargetStart; i++) prefix += Last.Parts[i].Value.Length;
             return (choice, prefix, target.Value.Length);
         }
 
@@ -285,6 +288,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             target = target with { Pick = pick, BeforeChoice = target.BeforeChoice ?? target.Value };
             // Browsing alone never changes segmentation. Only replace the chosen
             // reading span, even if a background scorer still holds the old frame.
+            selected = anchor = TargetStart;
             Last = Last with { Parts = [.. Last.Parts.AsSpan(0, selected), target, .. Last.Parts.AsSpan(targetEnd)] };
             targetEnd = selected + 1;
         }
@@ -297,18 +301,20 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 if (target != null && index < target.Forms.Length) Pick(index - target.Pick);
                 return;
             }
-            if (Override != 0 && key is Left or Right) return;
+            if (Override != 0 && key is Left or Right or ExtendLeft or ExtendRight) return;
             var action = key switch
             {
-                Left => ConversionKey.Left,
-                Right => ConversionKey.Right,
+                Left or ExtendLeft => ConversionKey.Left,
+                Right or ExtendRight => ConversionKey.Right,
                 NextClause => ConversionKey.NextClause,
                 PreviousClause => ConversionKey.PreviousClause,
                 ' ' or Down => ConversionKey.Space,
                 Previous or Up => ConversionKey.PreviousCandidate,
                 _ => throw new ArgumentOutOfRangeException(nameof(key))
             };
-            var (next, delta) = ConversionNavigation.Move(Last.Parts, selected, action, static p => p.Selectable);
+            (int Index, int Delta) Move(int from) =>
+                ConversionNavigation.Move(Last.Parts, from, action, static p => p.Selectable);
+            var (next, delta) = Move(selected);
             if (next < 0)
             {
                 if (!continuing && HasMark && key is Left or Right or NextClause or PreviousClause) choosingMark = true;
@@ -316,14 +322,43 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                     Override = Override switch { Hiragana => Katakana, Katakana => '\0', _ => Hiragana };
                 return;
             }
+            if (key is ExtendLeft or ExtendRight)
+            {
+                // From the caret, enter at the near end and include its neighbor.
+                int from = selected < 0 ? next : selected;
+                if (selected < 0) next = Move(from).Index;
+                if (key == ExtendLeft ? next >= from : next <= from) return;
+                Select(converter, selected < 0 ? from : anchor, next);
+                return;
+            }
             if (target != null && next == selected)
             {
                 if (delta != 0) Pick(delta);
                 return;
             }
+            if (anchor != selected && key is Left or Right)
+                next = key == Left ? TargetStart : Math.Max(anchor, selected);
+            Select(converter, next, next, delta);
+        }
+
+        void Select(Converter converter, int origin, int next, int delta = 0)
+        {
+            var word = Last.Clause(Math.Max(origin, next), out int end);
+            if (origin != next)
+            {
+                // Include inflections and intervening particles, but never cross
+                // a fixed spelling, a separator or a literal Latin token.
+                var span = Last.Parts[Math.Min(origin, next)..end];
+                if (span.Any(p => !p.Selectable && p.Kind != PartKind.Continuation ||
+                    !p.Kana.All(c => c is >= 'ぁ' and <= 'ゖ' or 'ー'))) return;
+                word = new(string.Concat(span.Select(p => p.Kana)), [string.Concat(span.Select(p => p.Value))], 0)
+                    { IsRange = true };
+            }
             Override = '\0';
+            anchor = origin;
             selected = next;
-            target = Last.Clause(selected, out targetEnd);
+            targetEnd = end;
+            target = word;
             // A learned pair must not hide the rest of the Windows list, even
             // for names and inflected words. Full lists and literal keys need no lookup.
             if (target.HasFullList)
@@ -332,7 +367,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 return;
             }
 
-            candidates = converter.Candidates(target.Kana);
+            candidates = target.IsRange ? converter.RangeCandidates(target.Kana) : converter.Candidates(target.Kana);
             firstStep = delta;
         }
     }
@@ -433,7 +468,8 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 Schedule(true);
                 current.Override = key;
                 break;
-            case Up or Down when PassVerticalArrows: break;
+            case Up or Down or ExtendLeft or ExtendRight when PassVerticalArrows: break;
+            case ExtendLeft: case ExtendRight:
             case ' ': case Previous: case NextClause: case PreviousClause: case Left: case Right: case Up: case Down:
             case >= FirstCandidate and <= LastCandidate:
                 if (current.TryChooseMark(key)) break;

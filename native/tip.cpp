@@ -320,7 +320,8 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
         const bool resolvingEscape = key == L'\x1b' && (channel.waiting() || (pending && choosing));
         if (key == L'\r') sealed = shown.size();
         const bool vertical = key == Channel::Up || key == Channel::Down;
-        if (!channel.step(key, reply, (key == L' ' || vertical) && pending && !choosing)) {
+        const bool extend = key == Channel::ExtendLeft || key == Channel::ExtendRight;
+        if (!channel.step(key, reply, (key == L' ' || vertical || extend) && pending && !choosing)) {
             DIAG(GetLastError());
             liveCorrected = false;
             finishShown(ctx, cookie);
@@ -331,7 +332,7 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
             if (!key || Channel::choice(key)) {
                 // A raw period can separate two Japanese sentences. Only the
                 // broker can identify a bare domain from the registered words.
-                if (vertical && pending && !choosing && (shown.find_first_not_of(L"0123456789") == std::wstring::npos ||
+                if ((vertical || extend) && pending && !choosing && (shown.find_first_not_of(L"0123456789") == std::wstring::npos ||
                     shown.find(L"://") != std::wstring::npos))
                     return S_OK;
                 if (key) choosing = true;
@@ -393,8 +394,10 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
             switch (vk) {
                 case VK_BACK: return L'\b';
                 case VK_TAB: return GetKeyState(VK_SHIFT) < 0 ? 5 : L'\t';
-                case VK_LEFT: return GetKeyState(VK_SHIFT) >= 0 ? 6 : Flush;
-                case VK_RIGHT: return GetKeyState(VK_SHIFT) >= 0 ? 7 : Flush;
+                case VK_LEFT: case VK_RIGHT:
+                    if (GetKeyState(VK_SHIFT) >= 0) return vk == VK_LEFT ? 6 : 7;
+                    if (!choosing && passVertical) return Flush;
+                    return vk == VK_LEFT ? Channel::ExtendLeft : Channel::ExtendRight;
                 case VK_UP: case VK_DOWN:
                     if (GetKeyState(VK_SHIFT) < 0 || (!choosing && passVertical)) return Flush;
                     return vk == VK_UP ? Channel::Up : Channel::Down;

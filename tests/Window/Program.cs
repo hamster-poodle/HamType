@@ -225,9 +225,11 @@ static class TestWindow
                     KeyDown(Key.Right, handled: false);
                     Type("4");
                     KeyDown(Key.Up, handled: false);
+                    Type("5");
+                    KeyDown(Key.Left, handled: false, shift: true);
                     Type("github.com");
                     KeyDown(Key.Down, handled: false);
-                    await Expect("1234github.com");
+                    await Expect("12345github.com");
                     editor.Clear();
                     Type("youchuuigo");
                     await Expect("要注意語");
@@ -291,16 +293,17 @@ static class TestWindow
                     KeyDown(Key.Down, handled: false);
                     if (editor.CaretIndex != editor.Text.Length) throw new Exception("Caret not at end of mixed input");
                     editor.Clear();
-                    async Task Target(string expected, int start, string candidate)
+                    async Task Target(string? expected, int start, string candidate)
                     {
                         // A preview can already equal the final text while the
                         // arrow is still queued behind scoring or a list lookup.
                         // Let the normal dispatcher publish the same request.
                         long deadline = Environment.TickCount64 + 4000;
                         if (!popup.IsOpen || choices.Children.Count == 0)
-                            Console.WriteLine($"Waiting for {expected}: selection={editor.SelectedText}, rows={choices.Children.Count}");
+                            Console.WriteLine($"Waiting for {expected ?? candidate}: selection={editor.SelectedText}, rows={choices.Children.Count}");
                         while ((!popup.IsOpen || choices.Children.Count == 0) && Environment.TickCount64 < deadline)
                             await Task.Delay(15);
+                        expected ??= editor.SelectedText;
                         Selected(expected);
                         if (editor.SelectionStart != start || editor.SelectedText != expected ||
                             !choices.Children.OfType<Button>().Any(b => AutomationProperties.GetName(b) == candidate))
@@ -351,6 +354,31 @@ static class TestWindow
                         throw new Exception("Mode switch and clicked name should share one group");
                     editor.Clear();
                     Console.WriteLine("PASS: WPF direct arrows, moving highlight, name correction and commit before a suffix");
+                    Type("hannei");
+                    KeyDown(Key.Right);
+                    await Target(null, 0, "はん");
+                    // Windows can spell the second clause as 寧 or ねい.
+                    string whole = editor.Text, first = editor.SelectedText;
+                    if (first.Length == 0 || first.Length == whole.Length)
+                        throw new Exception($"Expected only the first clause of {whole}, selected {first}");
+                    KeyDown(Key.Right, shift: true);
+                    await Target(whole, 0, "反映");
+                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "繁栄")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Target("繁栄", 0, "反映");
+                    KeyDown(Key.Return);
+                    await Expect("繁栄");
+                    if (popup.IsOpen || editor.SelectionLength != 0 || editor.CaretIndex != editor.Text.Length)
+                        throw new Exception("Joined conversion did not commit");
+                    editor.Clear();
+                    Type("hannei");
+                    KeyDown(Key.Left, shift: true);
+                    await Target(whole, 0, "繁栄");
+                    KeyDown(Key.Right, shift: true);
+                    await Target(whole[first.Length..], first.Length, "ねい");
+                    KeyDown(Key.Escape);
+                    await Expect("");
+                    Console.WriteLine("PASS: WPF Shift+arrows join and shrink HANNEI, click and commit 繁栄");
                     Type("tenbunosai");
                     await Expect("天賦の才");
                     KeyDown(Key.Right);

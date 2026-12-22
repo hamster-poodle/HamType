@@ -130,8 +130,8 @@ public partial class MainWindow : Window
         {
             Key.Back => '\b', Key.Escape => '\x1b', Key.Return => '\r',
             Key.Tab => modifiers.HasFlag(ModifierKeys.Shift) ? Composer.PreviousClause : Composer.NextClause,
-            Key.Left when modifiers == ModifierKeys.None => Composer.Left,
-            Key.Right when modifiers == ModifierKeys.None => Composer.Right,
+            Key.Left => modifiers.HasFlag(ModifierKeys.Shift) ? Composer.ExtendLeft : Composer.Left,
+            Key.Right => modifiers.HasFlag(ModifierKeys.Shift) ? Composer.ExtendRight : Composer.Right,
             Key.Up when modifiers == ModifierKeys.None => Composer.Up,
             Key.Down when modifiers == ModifierKeys.None => Composer.Down,
             Key.Space => modifiers.HasFlag(ModifierKeys.Shift) ? Composer.Previous : ' ',
@@ -142,10 +142,10 @@ public partial class MainWindow : Window
         {
             Apply(cmd);
             // Leave cursor movement to the editor for literal text with no target.
-            if (cmd is Composer.Left or Composer.Right or Composer.Up or Composer.Down && !choosing) Finish();
+            if (!choosing && e.Key is Key.Left or Key.Right or Key.Up or Key.Down) Finish();
             else e.Handled = true;
         }
-        else if (cmd != '\0' || e.Key is Key.Left or Key.Right or Key.Home or Key.End or Key.Up or Key.Down or Key.Delete)
+        else if (cmd != '\0' || e.Key is Key.Home or Key.End or Key.Up or Key.Down or Key.Delete)
             Finish();
     }
 

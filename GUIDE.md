@@ -49,6 +49,7 @@
 | 表記を変えずに候補を開く | ← で最後、→ で最初 |
 | 前の候補／次の候補を選ぶ | ↑ / ↓（Shift + Space / Space でも選択） |
 | 直す箇所を前後に移す | ← / →（Shift + Tab / Tab でも移動） |
+| 隣の文節まで選択範囲を広げる | Shift + ← / Shift + →（逆方向で縮小） |
 | ひらがな／カタカナ／元の英字にする | F6 / F7 / F10 |
 | 表示中の文字を1文字消す／未確定の文を取り消す | Backspace / Esc |
 
@@ -61,6 +62,10 @@
 **文の一部だけ直す**：`aoisantorenrakushiyou` と打って「青井さんと連絡しよう」と出たら、**←** で「しよう」、**→** で「青井」を選べます。変換する箇所が複数あるときは、**↑ / ↓**（**Shift + Space / Space**）も最初の1回は先頭の「青井」の候補を開くだけです。続けて **↓** を押すと「葵さんと連絡しよう」に変わります。候補をクリックしても選べます。
 
 **→** を押すと「葵」→「連絡」→「しよう」→「葵」の順に移り、候補一覧も切り替わります。**←** は逆順です。別の箇所に移っても、選び直した表記は残ります。**Enter** で文全体を確定します。そのまま文字を打つと一覧が閉じ、文末から入力を続けられます。
+
+**分かれた文節をまとめて変換する**：`hannei` が「はん寧」と出たら、**Shift + →** で全体を選びます。**Space** 1回で「反映」、2回で「繁栄」を選べます（候補順は環境によって異なります）。そのまま続きを打つか、**Enter** で確定します。
+
+何も選んでいないときは **Shift + →** で先頭の2文節、**Shift + ←** で末尾の2文節をまとめて選べます。文の途中では、**← / →** で片方を選び、**Shift** を押しながら隣の文節の方向に矢印を押します。逆方向に押すと範囲が縮みます。
 
 **ひらがなとカタカナ**は、候補一覧の1行目と2行目です。「青井」のまま一覧を開くと、上から「あおい」「アオイ」「青井」と並びます。**↑** 1回で「アオイ」、もう1回で「あおい」を選べます。
 
@@ -84,7 +89,7 @@
 
 **Space・↑↓・クリックで候補を選び直して確定すると、その語を自動登録します。** たとえば「青井さんと連絡しよう」を「葵さんと連絡しよう」に直すと、読み `あおい` と表記 `青井、葵` が残ります。次からはHamTypeでもKoeTypeでも、文脈に合わせて選びます。
 
-途中で通った候補、元に戻した語、確定前に消した語、Escで取り消した入力は登録しません。記号・絵文字や、F6・F7・F10による文全体の切り替えも対象外です。登録した組は **要注意語** で編集・削除できます。
+途中で通った候補、元に戻した語、確定前に消した語、Escで取り消した入力は登録しません。手動でまとめた複数文節、記号・絵文字、F6・F7・F10による文全体の切り替えも対象外です。登録した組は **要注意語** で編集・削除できます。
 
 普段の候補にない方言、専門用語、固有名詞や、いつも決まった表記にしたい言葉を登録できます。入力画面の右上かタスクバーから **要注意語 → ＋ 追加** を開き、「読み」と「表記」を入力して **保存** します。次の入力から反映されます。
 
@@ -128,7 +133,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.17-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.18-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -137,7 +142,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.17-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.18-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）
@@ -155,6 +160,8 @@ Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Stu
 HamType is a Japanese input method for **Windows 11 x64** with Japanese language features. [Download the Windows ZIP](README.md), extract everything, then open **HamType.exe** in the `HamType` folder. The editor works without installation. Type `hashi` (橋), then continue with `wotsukattesobawotabeta` **without pressing Space or Enter**. The first character changes to 箸 in 箸を使ってそばを食べた. Press `.` to add 。 and **Enter** to commit. Copy your text before closing the editor.
 
 Press **←** to select the last clause or **→** to select the first. Either key opens the candidate list without changing the text. Use **← / →** or **Shift + Tab / Tab** to move between clauses. Press **↑ / ↓** (**Shift + Space / Space**) or click a spelling to change just that clause. **Enter** commits the whole sentence.
+
+With nothing selected, **Shift + →** selects the first two clauses and **Shift + ←** selects the last two. After selecting a clause with **← / →**, use **Shift + ← / →** to expand or shrink the selection. For example, if `hannei` becomes はん寧, press **Shift + →**, then **Space** to choose 反映 or 繁栄. Manually combined clauses are not learned as words in the shared dictionary.
 
 After 。, ！, ？ or 、, press **←** to edit the preceding word without deleting the punctuation. For example, in して見た！, select 見た and click みた to get してみた！. Starting the next sentence after 。, ！ or ？ commits the previous one. A comma keeps the sentence open. Press **Space** immediately after `!` to choose an emoji.
 

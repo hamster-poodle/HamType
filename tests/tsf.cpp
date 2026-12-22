@@ -552,6 +552,39 @@ static void test(const wchar_t* path, bool update) {
             throw std::runtime_error("Wrong conversion target or text");
         }
     };
+    auto extend = [&](int arrow) {
+        keyboard[VK_SHIFT] = 0x80;
+        key(arrow);
+        keyboard[VK_SHIFT] = 0;
+    };
+    type("HANNEI");
+    key(VK_RIGHT);
+    clause(L"はん寧", L"はん");
+    extend(VK_RIGHT);
+    clause(L"はん寧", L"はん寧");
+    if (window) checkList(window, L"はん寧", L"反映", L"はんねい", L"ハンネイ");
+    extend(VK_LEFT);
+    clause(L"はん寧", L"はん");
+    key(VK_RIGHT);
+    clause(L"はん寧", L"寧");
+    extend(VK_LEFT);
+    clause(L"はん寧", L"はん寧");
+    key(VK_SPACE);
+    clause(L"反映", L"反映");
+    if (window) checkList(window, L"反映", L"繁栄");
+    key(VK_DOWN);
+    clause(L"繁栄", L"繁栄");
+    type("WONEGAU");
+    expect(ctx.Get(), owner, L"繁栄を願う");
+    key(VK_ESCAPE);
+    expectCommitted(ctx.Get());
+    type("HANNEISURUTO");
+    extend(VK_RIGHT);
+    key(VK_SPACE);
+    clause(L"反映すると", L"反映");
+    key(VK_ESCAPE);
+    expectCommitted(ctx.Get());
+    std::cout << "PASS: TSF Shift+arrows resize the target, HANNEI choices and continuation" << std::endl;
     // Windows candidates can already be used while the scoring model is
     // still loading. This is the first result that requires that model.
     type("SHINDOMODERU");

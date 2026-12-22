@@ -204,6 +204,51 @@ try
             $"Expected {target} at {start} in {text}, got {state.Live} [{state.TargetStart},{state.TargetLength}]");
     }
 
+    var saved = File.ReadAllBytes(local);
+    var split = await Type("hannei");
+    Check(split.Kana == "はんねい" && split.Live.EndsWith("寧"), split.Live);
+    Focus(await Type(Composer.Right.ToString()), split.Live, split.Live[..^1], 0);
+    var joined = await Type(Composer.ExtendRight.ToString());
+    Focus(joined, split.Live, split.Live, 0);
+    Check(joined.Options is ["はんねい", "ハンネイ", ..] && joined.Options.Contains("反映") &&
+        joined.Options.Contains("繁栄") && joined.Options.Contains("半寧"), "Missing combined readings");
+    Focus(await Type(Composer.ExtendRight.ToString()), split.Live, split.Live, 0);
+    Focus(await Type(Composer.ExtendLeft.ToString()), split.Live, split.Live[..^1], 0);
+    Focus(await Type(Composer.Right.ToString()), split.Live, "寧", split.Live.Length - 1);
+    Focus(await Type(Composer.ExtendLeft.ToString()), split.Live, split.Live, 0);
+    Focus(await Type(" "), "反映", "反映", 0);
+    Check(!session.HasLiveCorrections && (await Type("surutoutenaiyo\r")).Commit == "反映すると打てないよ",
+        "Keep the joined spelling before a typed suffix");
+    Focus(await Type("hannei" + Composer.ExtendLeft + "  "), "繁栄", "繁栄", 0);
+    Check((await Type("wonegau\r")).Commit == "繁栄を願う", "Commit joined candidate from last clause");
+    Focus(await Type("hannei" + Composer.Right + "  "), "半寧", "半", 0);
+    Focus(await Type(Composer.ExtendRight + " "), "反映", "反映", 0);
+    Check((await Type("\r")).Commit == "反映", "Join after selecting 半");
+    var middle = await Type("setteiwohanneisuru." + Composer.Right + Composer.Right + Composer.ExtendRight);
+    Focus(middle, "設定をはん寧する。", "はん寧", 3);
+    var reflect = (char)(Composer.FirstCandidate + Array.IndexOf(middle.Options, "反映"));
+    Focus(await Type(reflect.ToString()), "設定を反映する。", "反映", 3);
+    Check((await Type("\r")).Commit == "設定を反映する。", "Only replace the selected span");
+    await engine.ConvertAsync("はんえい");
+    Check(File.ReadAllBytes(local).SequenceEqual(saved), "A joined range is not a word correction");
+    var campus = await Type("toukyoudaigaku" + Composer.ExtendRight);
+    Focus(campus, "東京大学", "東京大学", 0);
+    Check(campus.Options.Contains("とうきょうだいがく") && campus.Options.Contains("東京大學"), "Combined dictionary lookup");
+    Focus(await Type(Composer.ExtendLeft.ToString()), "東京大学", "東京", 0);
+    session.Reset();
+    var three = await Type("kyounotenkihaame" + Composer.ExtendRight + Composer.ExtendRight);
+    Focus(three, "今日の天気は雨", "今日の天気は雨", 0);
+    Focus(await Type(Composer.ExtendLeft.ToString()), three.Live, "今日の天気", 0);
+    Focus(await Type(Composer.Right.ToString()), three.Live, "天気", 3);
+    session.Reset();
+    var separated = await Type("hashi,hashi" + Composer.Right);
+    Focus(await Type(Composer.ExtendRight.ToString()), separated.Live, separated.Live.Split('、')[0], 0);
+    session.Reset();
+    Check((await Type("unnei" + Composer.ExtendRight)).Options.Contains("運営"), "Alternate reading for another word");
+    session.Reset();
+    Check((await Type("han'ei\r")).Commit == "反映", "Explicit syllable boundary");
+    Console.WriteLine("PASS: Shift+arrows join and shrink clauses, including HANNEI, without learning fragments");
+
     // Windows splits てん + ぶ. Corrections learned for those fragments
     // must not prevent selecting the whole noun or the following 才.
     Entry[] fragments = [new("てん", ["転", "天", "点", "てん"]), new("ぶ", ["部", "ぶ"]), new("さい", ["際", "才"])];

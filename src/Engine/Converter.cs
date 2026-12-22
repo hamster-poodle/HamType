@@ -11,10 +11,11 @@ public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateSt
     internal PartKind Kind { get; init; }
     internal bool Common { get; init; }
     internal bool InExpression { get; init; }
+    internal bool IsRange { get; init; }
     internal string? BeforeChoice { get; init; }
     // Different readings of the same keys are not homophones. Joining them
     // in the shared dictionary would also affect explicit tan'i and dictation.
-    internal bool ShouldLearn => BeforeChoice != null && WindowsJapanese.CanLearn(Kana, BeforeChoice, Value);
+    internal bool ShouldLearn => !IsRange && BeforeChoice != null && WindowsJapanese.CanLearn(Kana, BeforeChoice, Value);
     internal bool Selectable => Forms.Length > 1 || Kind is PartKind.Word or PartKind.Phrase;
     internal bool HasFullList => CandidateStart == Forms.Length;
     public string Value => Forms[Pick];
@@ -24,7 +25,7 @@ public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateSt
     {
         var forms = WindowsCandidates.Menu(Kana, selected, Forms, options);
         if (forms.Length > 64) Array.Resize(ref forms, 64); // TSF click indices
-        return new(Kana, forms, Array.IndexOf(forms, selected), forms.Length);
+        return new(Kana, forms, Array.IndexOf(forms, selected), forms.Length) { IsRange = IsRange };
     }
 }
 
@@ -85,6 +86,28 @@ public sealed class Converter : IDisposable
 
     internal Task<IReadOnlyList<string>> Candidates(string kana) => dictionary.Lookup(kana);
 
+    internal async Task<IReadOnlyList<string>> RangeCandidates(string kana)
+    {
+        // Try each ambiguous nn + vowel boundary separately. Preserve the
+        // Windows list for the original reading as well as the alternate.
+        var original = Candidates(kana);
+        List<string> choices = [], remaining = [];
+        for (int i = 1; i < kana.Length; i++)
+        {
+            if (kana[i - 1] != 'ん') continue;
+            int vowel = "なにぬねの".IndexOf(kana[i]);
+            if (vowel < 0) continue;
+            string reading = kana[..i] + "あいうえお"[vowel] + kana[(i + 1)..];
+            var forms = await Candidates(reading).ConfigureAwait(false);
+            // Keep both readings on the first page (after kana and the current spelling).
+            choices.AddRange(forms.Take(2));
+            choices.Add(reading);
+            remaining.AddRange(forms.Skip(2));
+        }
+        var formsForInput = await original.ConfigureAwait(false);
+        return choices.Count == 0 ? formsForInput : [.. choices, .. formsForInput, .. remaining];
+    }
+
     internal sealed class Work(string kana, Part[]? previous)
     {
         public readonly string Kana = kana;
@@ -114,6 +137,11 @@ public sealed class Converter : IDisposable
     Part[] Automatic(WindowsJapanese? japanese, string kana)
     {
         var parts = Analyze(japanese, kana);
+        // MS-IME can split はんねい into は / ん / ねい. A standalone
+        // syllabic nasal belongs to the preceding phrase for navigation.
+        for (int i = 1; i < parts.Length; i++)
+            if (parts[i] is { Kind: PartKind.Phrase, Kana: "ん" } && parts[i - 1].Kind == PartKind.Phrase)
+                parts[i] = parts[i] with { Kind = PartKind.Continuation };
         if (!kana.Contains("てんぶ", StringComparison.Ordinal)) return parts;
 
         // Windows has no 天賦 under this reading. Offer whole-word spellings

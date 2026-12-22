@@ -127,8 +127,9 @@ public:
     };
 
     static constexpr wchar_t Up = L'\x10', Down = L'\x11';
+    static constexpr wchar_t ExtendLeft = L'\x12', ExtendRight = L'\x13';
     static bool choice(wchar_t key) {
-        return key == L' ' || key == L'\t' || (key >= 4 && key <= 7) || key == Up || key == Down ||
+        return key == L' ' || key == L'\t' || (key >= 4 && key <= 7) || (key >= Up && key <= ExtendRight) ||
             (key >= 0x100 && key <= 0x13f);
     }
     bool waiting() const { return !queued.empty() || (io && io->active); }
