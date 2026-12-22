@@ -2,7 +2,7 @@
 
 **[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-0.1.0-preview.21-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-0.1.0-preview.21-Windows-x64.zip.sha256)
 
-**[音声入力も使えるセット版（HamType Preview 21 ＋ KoeType Beta 14）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-KoeType-Windows-x64.zip.sha256)
+**[音声入力も使えるセット版（HamType Preview 21 ＋ KoeType Beta 15）](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.15/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.15/HamType-KoeType-Windows-x64.zip.sha256)
 
 ## 「明日今日」の連続入力時の誤表示を修正
 

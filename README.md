@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-0.1.0-preview.21-Windows-x64.zip"><img src="docs/readme/windows.svg" width="310" alt="Windows版をダウンロード（Windows 11 x64・プレビュー版・ZIP）"></a><br>
-  <a href="https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-KoeType-Windows-x64.zip">音声入力も使う方へ：HamType ＋ KoeType セット版</a>
+  <a href="https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.15/HamType-KoeType-Windows-x64.zip">音声入力も使う方へ：HamType ＋ KoeType セット版</a>
 </p>
 
 <p align="center">
