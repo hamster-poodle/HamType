@@ -13,6 +13,7 @@
   <kbd>Shift</kbd> を押しながら「AI」、離して「wo」と打つと「AIを」になります。<br>
   「。」「！」「？」を打ったあとも、<kbd>←</kbd> で直前の語に戻り、<kbd>↑</kbd> <kbd>↓</kbd> で候補を選べます。<br>
   変換はすべてPCの中で行います。
+  <br><a href="https://hamsterpoodle.win/hamtype">紹介記事はこちら</a>
 </p>
 
 <p align="center">
