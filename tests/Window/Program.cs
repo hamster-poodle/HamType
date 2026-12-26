@@ -353,6 +353,12 @@ static class TestWindow
                         throw new Exception("Mode switch and clicked name should share one group");
                     editor.Clear();
                     Console.WriteLine("PASS: WPF direct arrows, moving highlight, name correction and commit before a suffix");
+                    Type("gamennya");
+                    await Expect("画面や");
+                    Type("settei");
+                    KeyDown(Key.Return);
+                    await Expect("画面や設定");
+                    editor.Clear();
                     Type("ashitakyouyorimosukininareru");
                     KeyDown(Key.Return);
                     await Expect("明日今日よりも好きになれる");

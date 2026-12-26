@@ -10,6 +10,11 @@ static void Check(bool ok, string message)
 }
 foreach (var (raw, kana) in new[] {
     ("konnichiha","こんにちは"), ("shuppatsu","しゅっぱつ"), ("hinnyuu","ひんにゅう"),
+    ("gamennya","がめんや"), ("ippannyu-za-","いっぱんゆーざー"), ("gamennyori","がめんより"),
+    ("gohannya","ごはんや"), ("ippannyu-","いっぱんゆー"), ("shinbunnyu-su","しんぶんにゅーす"),
+    ("konnyaku","こんにゃく"), ("hannya","はんにゃ"), ("nyanyunyo","にゃにゅにょ"),
+    ("gamen'nya","がめんにゃ"), ("gamennnya","がめんにゃ"), ("ippan'yu-za-","いっぱんゆーざー"),
+    ("ippan'nyu-za-","いっぱんにゅーざー"), ("nnyi","んにぃ"), ("nnye","んにぇ"),
     ("shin'you","しんよう"), ("keikenn","けいけん"), ("kon'ya","こんや"),
     ("kanji","かんじ"), ("maccha","まっちゃ"), ("dhi-suku","でぃーすく"),
     ("happyou","はっぴょう"), ("ryokou","りょこう"), ("gakkou","がっこう"),
@@ -22,6 +27,7 @@ foreach (var (raw, kana) in new[] {
     Check(Romaji.Parse(raw) == expected && Romaji.Parse(raw, true) == expected, raw);
 }
 Check(Romaji.Parse("AIw") == new Reading("AI", "w"), "Only the lowercase consonant should be pending");
+Check(Romaji.Parse("gamenny") == new Reading("がめん", "y"), "The second n belongs to ん");
 
 var temp = Directory.CreateTempSubdirectory("HamType-test-");
 try
@@ -203,6 +209,25 @@ try
             state.Selected >= 0 && state.Options[state.Selected] == target,
             $"Expected {target} at {start} in {text}, got {state.Live} [{state.TargetStart},{state.TargetLength}]");
     }
+
+    var users = await Type("ippannyu-za-");
+    Check(users.Live == "一般ユーザー", $"ippannyu-za-: {users.Live}");
+    Focus(await Type(Composer.Right.ToString()), "一般ユーザー", "一般", 0);
+    Focus(await Type(Composer.Right.ToString()), "一般ユーザー", "ユーザー", 2);
+    Check((await Type("toutenai\r")).Commit == "一般ユーザーと打てない", "Continue after ユーザー");
+    Check((await Type("gamennya")).Live == "画面や", "gamennya");
+    Check((await Type("settei\r")).Commit == "画面や設定", "Continue after や");
+    Check((await Type("gamennyashashinnyadouga\r")).Commit == "画面や写真や動画", "Multiple nn + y boundaries");
+    Check((await Type("hutannya\r")).Commit == "負担や", "hutannya");
+    Check((await Type("ippannyu-za-nofutannyahiyou\r")).Commit == "一般ユーザーの負担や費用", "Both yu and ya");
+    Check((await Type("futannimonarune\r")).Commit == "負担にもなるね", "Keep the ナ row");
+    Check((await Type("gamennya\b")).Kana == "がめん", "Delete や in one step");
+    session.Reset();
+    Check((await Type("ippannyu-za-\b-\r")).Commit == "一般ユーザー", "Retype the last vowel");
+    Check((await Type("ippannyu-za-" + Composer.Latin + "\r")).Commit == "ippannyu-za-", "Keep original keys");
+    Check((await Type("ippannyu-su\r")).Commit == "一般ニュース", "Keep ニュース");
+    Check((await Type("shinnyuu\r")).Commit == "侵入", "Keep んにゅう");
+    Console.WriteLine("PASS: nn before y, clause selection, continuation and editing");
 
     var saved = File.ReadAllBytes(local);
     var direct = await Type("hannei");

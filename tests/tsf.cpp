@@ -583,6 +583,22 @@ static void test(const wchar_t* path, bool update) {
     key(VK_ESCAPE);
     expectCommitted(ctx.Get());
     std::cout << "PASS: TSF HANNEI whole-word selection, one Space for 繁栄 and continuation" << std::endl;
+    type("IPPANNYU");
+    key(VK_OEM_MINUS);
+    type("ZA");
+    key(VK_OEM_MINUS);
+    expect(ctx.Get(), owner, L"一般ユーザー");
+    key(VK_LEFT);
+    clause(L"一般ユーザー", L"ユーザー");
+    key(VK_ESCAPE);
+    type("GAMENNYA");
+    expect(ctx.Get(), owner, L"画面や");
+    key(VK_ESCAPE);
+    type("FUTANNYA");
+    expect(ctx.Get(), owner, L"負担や");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
+    std::cout << "PASS: TSF nn before yu and ya" << std::endl;
     auto shifted = [&](WPARAM vk) {
         keyboard[VK_SHIFT] = 0x80;
         key(vk);

@@ -1,23 +1,19 @@
-# HamType 0.1.0 Preview 21
+# HamType 0.1.0 Preview 22
 
-**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-0.1.0-preview.21-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.21/HamType-0.1.0-preview.21-Windows-x64.zip.sha256)
+**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.22/HamType-0.1.0-preview.22-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.22/HamType-0.1.0-preview.22-Windows-x64.zip.sha256)
 
-**[音声入力も使えるセット版（HamType Preview 21 ＋ KoeType Beta 16）](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.16/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.16/HamType-KoeType-Windows-x64.zip.sha256)
+**[音声入力も使えるセット版（HamType Preview 22 ＋ KoeType Beta 16）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.22/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.22/HamType-KoeType-Windows-x64.zip.sha256)
 
-## 「明日今日」の連続入力時の誤表示を修正
+## 「一般ユーザー」「画面や」「負担や」の連続入力を修正
 
-「あしたきょうよりも〜」と続けて入力した際、途中の「きょう」が接尾語「協」として扱われて前の「明日」と結合し、「明日協よりも〜」と誤表示される問題を修正しました。
+`nn` で「ん」を打ったあと、そのまま「や・ゆ・よ」を続けられます。
 
-- `ashitakyouyorimosukininareru` と続けて「明日今日よりも好きになれる」と打てます。
-- 「明日」と「今日」を個別に選択できます。
+- `ippannyu-za-` → 一般ユーザー
+- `gamennya` → 画面や
+- `futannya` / `hutannya` → 負担や
+- `gamennyori` → 画面より
 
-## 変換中の Shift + ← / → で確定されてしまう問題を修正
-
-`hannei` が「反映」の1文節にまとまったときや、読点があって範囲を広げられないときも、その文節を選択したまま確定しません。数字だけの入力やURLでは、引き続き入力先のアプリにキーを渡します。
-
-`hannei` と打つと「反映」、続けて **Space** を1回押すと「繁栄」になります。`hanneisuruto` で「反映すると」と入力できます。区切りを明示する `han'ei` も使えます。
-
-変換中に **← / →** で片方を選んだあと、**Shift + ← / →** で隣まで範囲を広げ、逆方向で縮められます。何も選んでいないときは **Shift + →** で先頭の2文節、**Shift + ←** で末尾の2文節をまとめて選べます。
+`shinnyuu`（侵入）や `ippannyu-su`（一般ニュース）も使えます。読みを指定するときは `n'ya` で「んや」、`n'nya` で「んにゃ」と打ち分けられます。
 
 ## 新版をWindowsの通知でお知らせ
 
@@ -46,4 +42,4 @@ Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 1
 
 **削除**は別の入力方式に切り替えてから `Uninstall.cmd` を実行します。設定と辞書は残ります。
 
-[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.21/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.21/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)
+[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.22/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.22/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)

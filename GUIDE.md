@@ -63,6 +63,8 @@
 
 **→** を押すと「葵」→「連絡」→「しよう」→「葵」の順に移り、候補一覧も切り替わります。**←** は逆順です。別の箇所に移っても、選び直した表記は残ります。**Enter** で文全体を確定します。そのまま文字を打つと一覧が閉じ、文末から入力を続けられます。
 
+**「ん」の次に「や・ゆ・よ」を打つ**：`gamennya` で「画面や」、`futannya` で「負担や」、`ippannyu-za-` で「一般ユーザー」、`gamennyori` で「画面より」になります。読みを指定するときは `n'ya` で「んや」、`n'nya` で「んにゃ」と打ち分けられます。
+
 **反映と繁栄**：`hannei` と打つと「反映」、続けて **Space** を1回押すと「繁栄」になります。`hanneisuruto` で「反映すると」と入力できます。区切りを明示する `han'ei` も使えます。
 
 **分かれた文節をまとめて変換する**：「東京」と「大学」に分かれたときは、**Shift + →** で「東京大学」全体を選び、**Space** や **↑ / ↓** で候補を選べます。そのまま続きを打つか、**Enter** で確定します。
@@ -135,7 +137,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.21-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.22-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -144,7 +146,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.21-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.22-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）

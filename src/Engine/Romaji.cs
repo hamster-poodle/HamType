@@ -85,6 +85,20 @@ public static class Romaji
     public static Reading Parse(string raw, bool finish = false, IReadOnlyList<string>? latin = null) =>
         Parse(raw, finish, latin ?? [], 0);
 
+    // After nn, start a fresh や・ゆ・よ unless the second n belongs to a
+    // contracted sound. n'ya and n'nya always specify the boundary explicitly.
+    static bool ReuseSecondN(ReadOnlySpan<char> rest, StringBuilder kana)
+    {
+        if (rest.IsEmpty) return false;
+        if (rest[0] != 'y') return "aiueo".Contains(rest[0]);
+        if (rest is ['y', 'i' or 'e', ..]) return true;
+        if (rest.StartsWith("yuu")) return true; // 入・乳
+        // Keep ゆー while ユーザー is still being typed; ニュース needs the n.
+        if (rest.StartsWith("yu-")) return rest[3..] is not ([] or ['z'] or ['z', 'a', ..]);
+        return kana is [.., 'こ'] && rest.StartsWith("yaku") || // こんにゃく
+               kana is ['は'] && rest.StartsWith("ya");         // 般若
+    }
+
     internal static Reading Parse(string raw, bool finish, IReadOnlyList<string> latin, int formed,
                                   List<(int Key, int Kana)>? boundaries = null)
     {
@@ -121,8 +135,9 @@ public static class Romaji
                 if (next == '\0' && !finish) return new(kana.ToString(), "n");
                 if (next == 'n')
                 {
+                    bool reuse = ReuseSecondN(raw.AsSpan(i + 2), kana);
                     kana.Append('ん');
-                    i += i + 2 < raw.Length && "aiueoy".Contains(raw[i + 2]) ? 1 : 2;
+                    i += reuse ? 1 : 2;
                     continue;
                 }
                 if (!"aiueoy".Contains(next))
