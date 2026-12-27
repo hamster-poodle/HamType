@@ -700,6 +700,33 @@ try
     }
     Check((await Type("kakkoii\r")).Commit == "かっこいい", "Bracket in ordinary prose");
     Console.WriteLine("PASS: bracket pairs, single keys, surrounding text, nested quotes, deletion and readings");
+
+    Check((await Type("(4.")).Live == "（4。", "A final period remains Japanese punctuation");
+    var fraction = session.Step('5');
+    Check(fraction.Commit == "" && fraction.Live == "（4.5", "The next digit must reopen the point immediately");
+    Check((await Type(")\r")).Commit == "（4.5）", "Decimal in parentheses");
+    Focus(await Type("[4.5] "), "『4.5』", "』", 4);
+    Focus(await Type(" "), "【4.5】", "】", 4);
+    Check((await Type("\b\b")).Live == "【4。", "Deleting the fraction must reopen the period");
+    Check((await Type("6]\r")).Commit == "【4.6】", "Lost bracket choice when editing a decimal");
+    Focus(await Type("[4.5]5\b "), "『4.5』", "』", 4);
+    Check((await Type("\r")).Commit == "『4.5』", "Corrected decimal missing from commit");
+    Check((await Type("[4.5]  \u001b")).Commit == "" && !session.Active, "Esc left a committed decimal prefix");
+    foreach (var (raw, expected) in new[] {
+        ("4.5", "4.5"), ("(4.5)", "（4.5）"), ("4.", "4。"), ("4.5.", "4.5。"),
+        ("toukyou(4.5).", "東京（4.5）。"),
+        ("4.5\b\b6", "46"), ("4.5\b7", "4.7"), ("4..5", "4。。5"),
+        ("[4.5]  " + Composer.Latin, "[4.5]"), ("(4.5)\b\b6)" + Composer.Latin, "(4.6)"),
+        ("1,234", "1,234"), ("1,234,567.89", "1,234,567.89"), ("1,2,3", "1、2、3"),
+        ("1,234\b", "1、23"), ("1,234\b5", "1,235"), ("1,234\b" + Composer.Latin, "1,23"),
+        ("2026/12/27", "2026/12/27"), ("12/3\b4", "12/4"), ("12/AI", "12・AI"),
+        ("https://example.com/4.5\b", "https://example.com/4.")
+    })
+        Check((await Type(raw + "\r")).Commit == expected, $"Numeric punctuation: {raw} → {expected}");
+    var afterNumber = await Type("4.5.tsu");
+    Check(afterNumber.Commit == "4.5。" && afterNumber.Live == "つ", "A sentence after a number must start separately");
+    Check((await Type(".4.5")).Commit == "つ。" && (await Type("\r")).Commit == "4.5", "A digit after Japanese punctuation");
+    Console.WriteLine("PASS: decimals, bracket edits, grouping, dates, punctuation and original numeric keys");
     await engine.ConvertAsync("あおい");
     Check(WordBook.Read(local).Length == 0, "Cancellation, deletion, failed host edit, override or symbol learned a word");
     WordBook.Save(local, [new("かっこ", ["括弧", "カッコ書き"])]);

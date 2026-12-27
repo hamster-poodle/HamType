@@ -85,6 +85,16 @@ public static class Romaji
     public static Reading Parse(string raw, bool finish = false, IReadOnlyList<string>? latin = null) =>
         Parse(raw, finish, latin ?? [], 0);
 
+    static bool NumericSeparator(string raw, int i)
+    {
+        if (i == 0 || !char.IsAsciiDigit(raw[i - 1])) return false;
+        if (raw[i] == '/') return i + 1 < raw.Length && char.IsAsciiDigit(raw[i + 1]);
+        // Keep Japanese enumeration (1、2、3) unless a group has exactly three digits.
+        int end = i + 1;
+        while (end < raw.Length && char.IsAsciiDigit(raw[end])) end++;
+        return end == i + 4;
+    }
+
     // After nn, start a fresh や・ゆ・よ unless the second n belongs to a
     // contracted sound. n'ya and n'nya always specify the boundary explicitly.
     static bool ReuseSecondN(ReadOnlySpan<char> rest, StringBuilder kana)
@@ -123,7 +133,7 @@ public static class Romaji
                 continue;
             }
             // Keep lookahead case-sensitive too: nA ends in んA and kA cannot form か.
-            if (i < formed || char.IsAsciiLetterUpper(raw[i]))
+            if (i < formed || char.IsAsciiLetterUpper(raw[i]) || raw[i] is ',' or '/' && NumericSeparator(raw, i))
             {
                 kana.Append(raw[i++]);
                 continue;

@@ -60,7 +60,9 @@
 
 **びっくりマーク**：`!` の直後に **Space** で「❗」、続けて **↓** で「❕」「‼️」「⁉️」「!」を選べます。`びっくり`、`びっくりまーく`、`かんたんふ` の変換候補にもあります。
 
-**括弧**：`[]`（`「」`）の直後に **Space** 1回で `『』`、もう1回で `【】` に変わります。**↑ / ↓** やクリックでも選べ、**Enter** で確定します。`[` だけや `]` だけでも同じ順で選べます。同じ未確定の文で `[` → **Space** 2回（`【`）→ `AI` → `]` と打つと `【AI】` のように種類が揃います。`「橋」` のように中身があっても、末尾で **Space** を押すと `『橋』` になります。`かっこ`、`にじゅうかっこ`、`にじゅうかぎかっこ`、`すみつきかっこ`、`すみかっこ` の読みからも選べます。
+**括弧**：`[]`（`「」`）の直後に **Space** 1回で `『』`、もう1回で `【】` に変わります。**↑ / ↓** やクリックでも選べ、**Enter** で確定します。`[` だけや `]` だけでも同じ順で選べます。同じ未確定の文で `[` → **Space** 2回（`【`）→ `AI` → `]` と打つと `【AI】` のように種類が揃います。`(4.5)` は `（4.5）`、`[4.5]` の直後に **Space** 1回で `『4.5』`、2回で `【4.5】` になります。`「橋」` のように中身があっても、末尾で **Space** を押すと `『橋』` になります。`かっこ`、`にじゅうかっこ`、`にじゅうかぎかっこ`、`すみつきかっこ`、`すみかっこ` の読みからも選べます。
+
+**数字の区切り**：`1,234` や `2026/12/27` の区切りは半角のまま残ります。`1,2,3` は `1、2、3`、`4.` は `4。` のままです。
 
 **文の一部だけ直す**：`aoisantorenrakushiyou` と打って「青井さんと連絡しよう」と出たら、**←** で「しよう」、**→** で「青井」を選べます。変換する箇所が複数あるときは、**↑ / ↓**（**Shift + Space / Space**）も最初の1回は先頭の「青井」の候補を開くだけです。続けて **↓** を押すと「葵さんと連絡しよう」に変わります。候補をクリックしても選べます。
 
@@ -140,7 +142,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.23-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.24-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -149,7 +151,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.23-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.24-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）
@@ -174,7 +176,9 @@ With nothing selected, **Shift + →** selects the first two clauses and **Shift
 
 After 。, ！, ？ or 、, press **←** to edit the preceding word without deleting the punctuation. For example, in して見た！, select 見た and click みた to get してみた！. Starting the next sentence after 。, ！ or ？ commits the previous one. A comma keeps the sentence open. Press **Space** immediately after `!` to choose an emoji.
 
-Immediately after `[]` (「」), press **Space** once for 『』 or twice for 【】; **↑ / ↓** or click also work, and **Enter** commits. The same order works after `[` or `]` alone, or after filled brackets such as 「橋」. In the same composition, `[` + **Space** twice + `AI` + `]` produces 【AI】. You can also select brackets by reading `かっこ`, `にじゅうかっこ`, `にじゅうかぎかっこ`, `すみつきかっこ`, or `すみかっこ`.
+Immediately after `[]` (「」), press **Space** once for 『』 or twice for 【】; **↑ / ↓** or click also work, and **Enter** commits. The same order works after `[` or `]` alone, or after filled brackets such as 「橋」. Typing `(4.5)` gives `（4.5）`; pressing **Space** after `[4.5]` gives `『4.5』` once or `【4.5】` twice. In the same composition, `[` + **Space** twice + `AI` + `]` produces 【AI】. You can also select brackets by reading `かっこ`, `にじゅうかっこ`, `にじゅうかぎかっこ`, `すみつきかっこ`, or `すみかっこ`.
+
+Separators stay half-width in `1,234` and `2026/12/27`, while `1,2,3` still becomes `1、2、3` and `4.` becomes `4。`.
 
 With several clauses, the first **↑** or **↓** opens the list for the first clause without changing its spelling. For example, type `aoisantorenrakushiyou` and press **↓** twice to change 青井さんと連絡しよう to 葵さんと連絡しよう. With a single word, **↑ / ↓** select the previous or next spelling immediately (`aoi`: 青い → アオイ or 葵). **← / →** leave a single word unchanged even when the list is open. Before typing, after committing, or when there is nothing to convert (such as digits or a URL), **↑ / ↓** work as usual in the app.
 

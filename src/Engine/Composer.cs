@@ -25,8 +25,8 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
     sealed class Sentence
     {
         public string Raw = "";
-        // After deletion, the surviving reading is already formed. Only the
-        // unfinished tail and new keys should enter the romaji parser again.
+        // After deletion, keep formed kana intact but reparse an unfinished
+        // syllable or numeric separator with the next keys.
         public int Formed;
         string formedKeys = "";
         string Keys => Formed == 0 ? Raw : formedKeys + Raw[Formed..];
@@ -211,6 +211,26 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             string kana = Reading.Kana;
             if (tail.Length != 0) tail = tail[..^1];
             else if (kana.Length != 0) kana = kana[..StringInfo.ParseCombiningCharacters(kana)[^1]];
+            // Reopen a separator whose interpretation depends on the digits just edited.
+            formedKeys = Romaji.KeysForPrefix(Keys, kana, latin);
+            int reopen = 0;
+            if (tail.Length == 0 && !Romaji.IsAddress(formedKeys, latin))
+            {
+                if (formedKeys is [.., >= '0' and <= '9', '.'])
+                {
+                    Stop = "。";
+                    kana = kana[..^1];
+                    formedKeys = formedKeys[..^1];
+                }
+                var prefix = formedKeys.AsSpan().TrimEnd("0123456789");
+                if (prefix is [.., >= '0' and <= '9', ',' or '/'])
+                    reopen = formedKeys.Length - prefix.Length + 1;
+            }
+            Formed = kana.Length - reopen;
+            Raw = kana[..Formed] + formedKeys[^reopen..] + tail;
+            formedKeys = formedKeys[..^reopen];
+            if (reopen != 0) kana = Romaji.Parse(Raw, true, latin, Formed).Kana;
+
             int start = 0;
             List<Part> parts = [];
             if (Override == 0)
@@ -230,14 +250,13 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 for (int i = 0; i < parts.Count; i++)
                     if (parts[i].BeforeChoice == null) parts[i] = parts[i] with { BeforeChoice = parts[i].Value };
                 string fragment = kana[start..];
+                // A fast deletion can expose a closing bracket before its pair was analyzed.
+                provisional = fragment.EndsWith('」');
                 if (fragment == "「")
                     parts.Add(Brackets.Literal(fragment, Last.Parts.ElementAtOrDefault(parts.Count) is
                         { Kind: PartKind.Bracket, Kana: "「」" } pair ? pair.Pick : 0));
                 else parts.Add(new(fragment, [fragment], 0) { Kind = IsKana(fragment) ? PartKind.Word : PartKind.Fixed });
             }
-            formedKeys = Romaji.KeysForPrefix(Keys, kana, latin);
-            Formed = kana.Length;
-            Raw = kana + tail;
             Reading = new(kana, tail);
             Last = new(kana, parts.ToArray());
         }
@@ -508,6 +527,12 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 break;
             default:
                 if (key < ' ' || key > '~') throw new ArgumentOutOfRangeException(nameof(key));
+                // Only the following digit distinguishes a decimal point from a sentence end.
+                if (current.Stop == "。" && current.Raw is [.., >= '0' and <= '9'] && char.IsAsciiDigit(key))
+                {
+                    current.Raw += '.';
+                    current.Stop = "";
+                }
                 if (current.Stop.Any(c => c != '、') || current.Reading.Kana.Length >= 72) Seal();
                 current.LeaveChoices(extend: true);
                 // A comma belongs to the same context once typing continues.

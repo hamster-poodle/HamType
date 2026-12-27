@@ -795,6 +795,18 @@ static void test(const wchar_t* path, bool update) {
     key(VK_OEM_4);
     key(VK_OEM_6);
     checkBrackets(L"「」", L"『』", L"【】");
+    key(VK_OEM_4);
+    key('4');
+    key(VK_OEM_PERIOD);
+    key('5');
+    key(VK_OEM_6);
+    key(VK_SPACE);
+    clause(L"『4.5』", L"』");
+    key(VK_SPACE);
+    clause(L"【4.5】", L"】");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
+    expectCommitted(ctx.Get());
     type("TOUKYOU");
     key(VK_OEM_4);
     key(VK_OEM_6);
