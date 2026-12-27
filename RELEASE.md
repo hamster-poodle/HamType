@@ -2,7 +2,7 @@
 
 **[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.24/HamType-0.1.0-preview.24-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.24/HamType-0.1.0-preview.24-Windows-x64.zip.sha256)
 
-**[音声入力も使えるセット版（HamType Preview 24 ＋ KoeType Beta 17）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.24/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.24/HamType-KoeType-Windows-x64.zip.sha256)
+**[音声入力も使えるセット版（HamType Preview 24 ＋ KoeType Beta 18）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.24/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.24/HamType-KoeType-Windows-x64.zip.sha256)
 
 ## 数字・小数の括弧入力と変換
 
