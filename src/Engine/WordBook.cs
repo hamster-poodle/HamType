@@ -138,6 +138,12 @@ public sealed class WordBook
                 }
                 end = j + 1;
             }
+            if (best == null && words[i].Reading is "「" or "」")
+            {
+                bool pair = words[i].Reading == "「" && end < words.Count && words[end].Reading == "」";
+                best = Brackets.Literal(pair ? "「」" : words[i].Reading);
+                if (pair) end++;
+            }
             if (best == null)
             {
                 var word = words[i];

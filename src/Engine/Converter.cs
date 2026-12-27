@@ -4,7 +4,7 @@ using Hamster.Spelling;
 
 namespace HamType;
 
-internal enum PartKind { Fixed, Word, Phrase, Continuation }
+internal enum PartKind { Fixed, Word, Phrase, Continuation, Bracket }
 
 public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateStart = 0)
 {
@@ -15,7 +15,7 @@ public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateSt
     internal string? BeforeChoice { get; init; }
     // Different readings of the same keys are not homophones. Joining them
     // in the shared dictionary would also affect explicit tan'i and dictation.
-    internal bool ShouldLearn => !IsRange && BeforeChoice != null && WindowsJapanese.CanLearn(Kana, BeforeChoice, Value);
+    internal bool ShouldLearn => Kind != PartKind.Bracket && !IsRange && BeforeChoice != null && WindowsJapanese.CanLearn(Kana, BeforeChoice, Value);
     internal bool Selectable => Forms.Length > 1 || Kind is PartKind.Word or PartKind.Phrase;
     internal bool HasFullList => CandidateStart == Forms.Length;
     public string Value => Forms[Pick];
@@ -141,6 +141,13 @@ public sealed class Converter : IDisposable
     Part[] Automatic(WindowsJapanese? japanese, string kana, Work? work = null)
     {
         var parts = Analyze(japanese, kana, work);
+        // Windows splits 二重 / 鍵 / かっこ. Keep the normal text until the user chooses a symbol.
+        if (Brackets.Named(kana) is { Length: > 0 } symbols && parts.All(p => p.Kind != PartKind.Fixed || p.Selectable))
+        {
+            string display = string.Concat(parts.Select(p => p.Value));
+            string[] personal = parts.Length == 1 ? parts[0].Forms : [];
+            return [new(kana, [display, ..symbols, ..personal], 0) { InExpression = true }];
+        }
         for (int i = 1; i < parts.Length; i++)
         {
             // The い belongs to the comparison. Keep Windows' 半値 instead
@@ -303,6 +310,7 @@ public sealed class Converter : IDisposable
                 result[i - 1] = head with { Kind = PartKind.Phrase };
                 result[i] = result[i] with { Kind = PartKind.Continuation };
             }
+            if (work.Kana.Contains('「')) Brackets.Match(result);
             return new(work.Kana, result);
         }
     }

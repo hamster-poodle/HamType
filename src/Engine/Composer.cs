@@ -134,7 +134,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 else deadline = 0;
                 // The editor's one-click shortcuts select a row before the menu opens.
                 if (request is >= FirstCandidate and <= LastCandidate && !Choosing)
-                    requests.Enqueue((Right, Reading.Kana));
+                    requests.Enqueue((Left, Reading.Kana));
                 requests.Enqueue((request, Reading.Kana));
                 continuing = false;
             }
@@ -230,7 +230,10 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 for (int i = 0; i < parts.Count; i++)
                     if (parts[i].BeforeChoice == null) parts[i] = parts[i] with { BeforeChoice = parts[i].Value };
                 string fragment = kana[start..];
-                parts.Add(new(fragment, [fragment], 0) { Kind = IsKana(fragment) ? PartKind.Word : PartKind.Fixed });
+                if (fragment == "「")
+                    parts.Add(Brackets.Literal(fragment, Last.Parts.ElementAtOrDefault(parts.Count) is
+                        { Kind: PartKind.Bracket, Kana: "「」" } pair ? pair.Pick : 0));
+                else parts.Add(new(fragment, [fragment], 0) { Kind = IsKana(fragment) ? PartKind.Word : PartKind.Fixed });
             }
             formedKeys = Romaji.KeysForPrefix(Keys, kana, latin);
             Formed = kana.Length;
@@ -269,6 +272,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             {
                 // Before selection, one-click buttons require an unambiguous target.
                 if (Choosing) return default;
+                if (Last.Parts is [.., { Kind: PartKind.Bracket } bracket]) return (bracket, 0, 0);
                 var (first, many) = ConversionNavigation.Targets(Last.Parts, static p => p.Selectable);
                 if (many || first < 0 || Last.Parts[first].Forms.Length < 2) return default;
                 // The shortcut buttons address the same rows as the full menu.
@@ -291,6 +295,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             // reading span, even if a background scorer still holds the old frame.
             selected = anchor = TargetStart;
             Last = Last with { Parts = [.. Last.Parts.AsSpan(0, selected), target, .. Last.Parts.AsSpan(targetEnd)] };
+            if (target.Kind == PartKind.Bracket) Brackets.Match(Last.Parts, selected);
             targetEnd = selected + 1;
         }
 
@@ -313,8 +318,16 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 Previous or Up => ConversionKey.PreviousCandidate,
                 _ => throw new ArgumentOutOfRangeException(nameof(key))
             };
-            (int Index, int Delta) Move(int from) =>
-                ConversionNavigation.Move(Last.Parts, from, action, static p => p.Selectable);
+            (int Index, int Delta) Move(int from)
+            {
+                if (from < 0 && action is ConversionKey.Space or ConversionKey.PreviousCandidate)
+                {
+                    if (Last.Parts is [.., { Kind: PartKind.Bracket }])
+                        return (Last.Parts.Length - 1, action == ConversionKey.Space ? 1 : -1);
+                    return ConversionNavigation.Move(Last.Parts, from, action, static p => p.Selectable && p.Kind != PartKind.Bracket);
+                }
+                return ConversionNavigation.Move(Last.Parts, from, action, static p => p.Selectable);
+            }
             var (next, delta) = Move(selected);
             if (next < 0)
             {
@@ -332,6 +345,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                     // for each clause without turning the script change into a correction.
                     Last = Last with { Parts = Array.ConvertAll(Last.Parts, p =>
                     {
+                        if (p.Kind == PartKind.Bracket) return Brackets.Literal(p.Kana);
                         string value = Override == Hiragana ? p.Kana : Romaji.Katakana(p.Kana);
                         return p with { Forms = p.Selectable ? [value, ..p.Forms] : [value],
                             Pick = 0, CandidateStart = 0, BeforeChoice = null };

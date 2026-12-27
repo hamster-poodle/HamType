@@ -668,8 +668,46 @@ try
     await Type("! \r");
     var symbol = await Type("bikkuri ");
     await Type((char)(Composer.FirstCandidate + Array.IndexOf(symbol.Options, "❗")) + "\r");
+    foreach (var (raw, plain, quote, black) in new[] {
+        ("[]", "「」", "『』", "【】"), ("[", "「", "『", "【"), ("]", "」", "』", "】")
+    })
+    {
+        var brackets = await Type(raw);
+        Check(brackets.Live == plain && !brackets.Choosing && !session.PassVerticalArrows &&
+            brackets.Options.Take(3).SequenceEqual([plain, quote, black]), $"Missing bracket choices for {raw}");
+        Focus(await Type(" "), quote, quote, 0);
+        Focus(await Type(Composer.Down.ToString()), black, black, 0);
+        Focus(await Type(Composer.Previous.ToString()), quote, quote, 0);
+        Check(!session.HasLiveCorrections && (await Type("\r")).Commit == quote, "Learned or lost bracket");
+    }
+    Focus(await Type("toukyou[]  "), "東京【】", "【】", 2);
+    Check((await Type("\b")).Live == "東京【", "Deleting a closing bracket changed its opening");
+    Check((await Type("AI]\r")).Commit == "東京【AI】", "Edited brackets did not match");
+    Focus(await Type("[hashi] "), "『橋』", "』", 2);
+    Check((await Type("desu\r")).Commit == "『橋』です", "Lost quotation around text");
+    Check((await Type("[  AI[ AI]]\r")).Commit == "【AI『AI』】", "Nested quotes");
+    Check((await Type("[] " + Composer.Latin + "\r")).Commit == "[]", "Lost original bracket keys");
+    Check((await Type("https://example.com/[a]\r")).Commit == "https://example.com/[a]", "Brackets in URL");
+    foreach (var (keysForName, form) in new[] {
+        ("kakko", "【】"), ("kagikakko", "「」"), ("nijuukakko", "『』"), ("nijuukagikakko", "『』"),
+        ("sumikakko", "【】"), ("sumitsukikakko", "【】")
+    })
+    {
+        var menu = await Type(keysForName + " ");
+        int index = Array.IndexOf(menu.Options, form);
+        Check(index is >= 0 and < ConversionNavigation.CandidateRows, $"Missing {form} for {keysForName}");
+        Check((await Type((char)(Composer.FirstCandidate + index) + "\r")).Commit == form, $"Pick {form}");
+    }
+    Check((await Type("kakkoii\r")).Commit == "かっこいい", "Bracket in ordinary prose");
+    Console.WriteLine("PASS: bracket pairs, single keys, surrounding text, nested quotes, deletion and readings");
     await engine.ConvertAsync("あおい");
     Check(WordBook.Read(local).Length == 0, "Cancellation, deletion, failed host edit, override or symbol learned a word");
+    WordBook.Save(local, [new("かっこ", ["括弧", "カッコ書き"])]);
+    var personalBrackets = await Type("kakko ");
+    Check(personalBrackets.Options.Contains("カッコ書き") && personalBrackets.Options.Contains("『』"),
+        "Learned alternatives and bracket symbols must remain available together");
+    session.Reset();
+    WordBook.Save(local, []);
     var firstName = await Type(keys + " ");
     Focus(firstName, original, "青井", 0);
     var renamed = await Type("  \t\u0004\u0005\u0004");

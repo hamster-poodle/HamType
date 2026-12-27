@@ -454,6 +454,16 @@ static class TestWindow
                         throw new Exception("Learned a spelling reverted after typing punctuation");
                     editor.Clear();
                     Console.WriteLine("PASS: WPF して見た！ → してみた！ before a suffix without learning a reverted choice");
+                    Type("toukyou[]");
+                    KeyDown(Key.Space);
+                    await Target("『』", 2, "【】");
+                    choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "【】")
+                        .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    await Target("【】", 2, "「」");
+                    KeyDown(Key.Return);
+                    await Expect("東京【】");
+                    editor.Clear();
+                    Console.WriteLine("PASS: WPF convert and click a bracket pair after a word");
                     Type("ko-dekkususugoi!");
                     KeyDown(Key.Space);
                     await Expect("codexすごい❗");

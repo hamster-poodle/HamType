@@ -777,6 +777,33 @@ static void test(const wchar_t* path, bool update) {
     key(VK_ESCAPE);
     expect(ctx.Get(), owner, L"");
     std::cout << "PASS: TSF direct arrows, clause selection, wrap, independent corrections and resume" << std::endl;
+    auto checkBrackets = [&](const wchar_t* plain, const wchar_t* quote, const wchar_t* black) {
+        expect(ctx.Get(), owner, plain);
+        key(VK_SPACE);
+        clause(quote, quote);
+        if (window) checkList(window, quote, black);
+        key(VK_SPACE);
+        clause(black, black);
+        key(VK_ESCAPE);
+        expectCommitted(ctx.Get());
+    };
+    // type("[]") would send VK_LWIN and VK_APPS instead of the bracket keys.
+    key(VK_OEM_4);
+    checkBrackets(L"「", L"『", L"【");
+    key(VK_OEM_6);
+    checkBrackets(L"」", L"』", L"】");
+    key(VK_OEM_4);
+    key(VK_OEM_6);
+    checkBrackets(L"「」", L"『』", L"【】");
+    type("TOUKYOU");
+    key(VK_OEM_4);
+    key(VK_OEM_6);
+    key(VK_SPACE);
+    clause(L"東京『』", L"『』");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
+    expectCommitted(ctx.Get());
+    std::cout << "PASS: TSF bracket keys, single and paired choices, pair selected after a word" << std::endl;
     shifted('1');
     expect(ctx.Get(), owner, L"！");
     key(VK_SPACE);
