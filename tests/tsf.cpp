@@ -927,6 +927,22 @@ static void test(const wchar_t* path, bool update) {
         for (int vk : direct)
             if (accepts(vk, 1)) throw std::runtime_error("Intercepted English input");
     };
+    // No message pump between compositions. A busy broker can still have
+    // the decimal or the final syllable in flight when the mode changes.
+    for (int i = 0; i < 4; ++i) {
+        key(VK_OEM_4);
+        key('4');
+        key(VK_OEM_PERIOD);
+        key('5');
+        key(VK_OEM_6);
+        type("TSU");
+        key(VK_IME_OFF);
+        english();
+        before += L"「4.5」つ";
+        if (text(ctx.Get(), owner) != before) throw std::runtime_error("Raw keys committed at IME-off");
+        key(VK_IME_ON);
+    }
+    std::cout << "PASS: immediate IME-off after a decimal and a syllable" << std::endl;
     type("HASHI");
     expect(ctx.Get(), owner, before + L"橋");
     key(VK_SPACE);

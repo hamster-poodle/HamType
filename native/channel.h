@@ -169,7 +169,11 @@ private:
 
 public:
     bool step(wchar_t key, Reply& result, bool converting = false) {
-        if (!ensureConnected()) {
+        // IME-off has no later poll. Share its existing commit budget across
+        // the previous reply, any queued typing and the final release.
+        const auto deadline = key == L'\f' ? GetTickCount64() + 260 : 0;
+        if (!ensureConnected() && !(deadline && GetLastError() == ERROR_PIPE_BUSY &&
+                WaitNamedPipeW(name.c_str(), 260) && ensureConnected())) {
             const auto error = GetLastError();
             if (error != ERROR_PIPE_BUSY && (error != ERROR_FILE_NOT_FOUND || !warm(queued.empty())))
                 return false;
@@ -185,12 +189,16 @@ public:
         // Enter have their own Composer budgets. Navigation and typing get
         // just one frame; a timer or a key behind a slow call never waits.
         DWORD wait = 0;
-        if (key && key != L'\x1b' && !waiting()) wait = key == L'\r' || key == L'\f' ? 260 : converting ? 120 : 15;
+        if (key && key != L'\x1b' && !waiting()) wait = key == L'\r' ? 260 : converting ? 120 : 15;
         // A timer resumes the outstanding request. Only send Poll when the
         // broker has replied Pending, never to retry a key or an acknowledgement.
         if (key || !waiting() || (queued.empty() && io->acknowledging())) queued += key;
         for (;;) {
             if (!io->active && !io->start(pipe, queued)) return false;
+            if (deadline) {
+                auto now = GetTickCount64();
+                wait = now < deadline ? static_cast<DWORD>(deadline - now) : 0;
+            }
             if (WaitForSingleObject(io->done, wait) == WAIT_TIMEOUT) {
                 result.waiting = true;
                 return true;

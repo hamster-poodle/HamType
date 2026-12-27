@@ -296,9 +296,9 @@ class Tip final : public InputV1, public ITfCompositionSink, public ITfCompartme
             position(cookie);
             return S_OK;
         }
-        // Never leave a selected preview in the editor or wait for another
-        // reply after focus/mode changes. Restore the caret while we own it.
-        if (key == Flush || (key == L'\f' && (channel.waiting() || (pending && choosing))))
+        // Keep the visible choice on focus loss or an unfinished selection.
+        // Ordinary queued typing still needs its final reading on IME-off.
+        if (key == Flush || (key == L'\f' && pending && choosing))
             return finishShown(ctx, cookie);
         if (!canEdit(ctx)) { end(cookie); clear(); return S_FALSE; }
         if (composition && !ownsSelection(ctx, cookie)) {
