@@ -539,7 +539,7 @@ static void test(const wchar_t* path, bool update) {
     key(VK_ESCAPE);
     expect(ctx.Get(), owner, L"");
     std::cout << "PASS: Windows dictionary alternatives for unregistered readings" << std::endl;
-    auto clause = [&](const wchar_t* value, const wchar_t* selected) {
+    auto clause = [&](const wchar_t* value, const wchar_t* selected, const wchar_t* alternate = nullptr) {
         // A key can be accepted before a new selection has reached the
         // document. Text alone cannot distinguish two different clauses.
         TestEdit read(ctx.Get());
@@ -549,14 +549,17 @@ static void test(const wchar_t* path, bool update) {
             HRESULT hr;
             REQUIRE(ctx->RequestEditSession(owner, &read, TF_ES_READ | TF_ES_SYNC, &hr));
             REQUIRE(hr);
-            return read.result == value && read.selected == selected && read.marked == selected &&
+            return (read.result == value || (alternate && read.result == alternate)) &&
+                read.selected == selected && read.marked == selected &&
                 (!window || !*selected || candidateList(window));
         };
         if (*selected ? !pumpUntil(matches, 8000) : !matches()) {
-            std::cerr << utf8(read.result) << " selected [" << utf8(read.selected)
+            std::cerr << "expected " << utf8(value) << " [" << utf8(selected) << "], got "
+                      << utf8(read.result) << " selected [" << utf8(read.selected)
                       << "] highlighted [" << utf8(read.marked) << "]" << std::endl;
             throw std::runtime_error("Wrong conversion target or text");
         }
+        return read.result;
     };
     type("HANNEI");
     expect(ctx.Get(), owner, L"反映");
@@ -635,13 +638,9 @@ static void test(const wchar_t* path, bool update) {
     for (int modifier : {VK_SHIFT, VK_LSHIFT, VK_RSHIFT})
         if (accepts(modifier, 1)) throw std::runtime_error("Shift alone must not end composition");
     key(VK_RIGHT);
-    // The user's dictionary can prefer 入學. Neither spelling should change while selecting.
-    if (!pumpUntil([&] {
-        auto value = text(ctx.Get(), owner);
-        return value == L"東京大学入学" || value == L"東京大学入學";
-    }, 8000)) throw std::runtime_error("Missing three-clause conversion");
-    auto three = text(ctx.Get(), owner);
-    clause(three.c_str(), L"東京大学");
+    // The preview can change before the selection arrives. Freeze the spelling
+    // from the first selected frame for both subsequent Shift+arrow checks.
+    auto three = clause(L"東京大学入学", L"東京大学", L"東京大学入學");
     key(VK_RIGHT);
     clause(three.c_str(), three.c_str());
     key(VK_LEFT);
