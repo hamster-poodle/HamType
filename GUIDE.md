@@ -112,7 +112,9 @@
 
 **設定 → 文脈に合う変換候補を自動で選ぶ** は最初からオンです。オフでもWindowsの通常変換、表記の固定、Spaceでの候補選択は使えます。手で選んだ表記はその文の続きを打っても保持されます。
 
-同じWindowsユーザーで使うKoeTypeと要注意語を共有します。音声入力では、録音キーをもう一度押すと文が入力され、そのまま続きを打てます。直すときは、入力直後に **← →** で語を選び、**Space** や **↑ ↓** で表記を変えます。入力範囲を確認できない欄では再変換できません。続きを打つか **Enter** で確定した修正も、KoeTypeの履歴で **変換候補に登録** した組も、次の入力から候補になります。読みが空欄の組は、Windowsが出した表記やカタカナの読みで照合します。別の漢字が出るときは読みを指定できます。
+同じWindowsユーザーで使うKoeTypeと要注意語を共有します。音声入力では、録音キーをもう一度押すと文が入力され、そのまま続きを打てます。対応する入力欄では、録音中や音声認識中に別のアプリや入力欄に移っても、録音開始時のカーソル位置や選択範囲に戻って入力します。元の位置を確認できないときは自動入力を見送り、結果をKoeTypeの「履歴」に残します。
+
+直すときは、入力直後に **← →** で語を選び、**Space** や **↑ ↓** で表記を変えます。入力範囲を確認できない欄では再変換できません。続きを打つか **Enter** で確定した修正も、KoeTypeの履歴で **変換候補に登録** した組も、次の入力から候補になります。読みが空欄の組は、Windowsが出した表記やカタカナの読みで照合します。別の漢字が出るときは読みを指定できます。
 
 「コーデックスというカタカナ語です。」のように読み方を話題にすると、カタカナを残します。製品名に大文字を使う場合は、要注意語の `codex` を `Codex` に変更してください。
 
@@ -142,7 +144,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.24-Windows-x64.zip -Algorithm SHA256` を実行すると、[リリース](https://github.com/hamster-poodle/HamType/releases)の同名の `.sha256` と照合できます。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.24-Windows-x64.zip -Algorithm SHA256` を実行し、[単体版の配布ページ](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.24)の同名の `.sha256` と照合してください。セット版はファイル名を `HamType-KoeType-Windows-x64.zip` に替え、[KoeType Beta 19の配布ページ](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.19)で照合します。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -188,10 +190,12 @@ Press **半角/全角** (US keyboard: Alt + <kbd>&#96;</kbd>) to commit the Japa
 
 For supported 64-bit desktop apps, run **Install.cmd** with administrator approval and select HamType with **Win + Space**. Right-click the hamster for settings or the word list.
 
+If you use the bundle, KoeType remembers the cursor position or selection in supported text fields when recording starts. If you switch apps or fields during recording or transcription, it returns to the original position to insert the text. If it cannot verify that position, it skips insertion and keeps the result in **History**.
+
 Use **設定** (Settings) to check for updates, open the release page or turn off daily checks. Only public version information is fetched from GitHub. No text or dictionary is sent. Installation is manual.
 
 To update, extract the new ZIP to a separate folder and run **Install.cmd**. Keep your apps open. If upgrading from Preview 8 or earlier, commit any text before updating and select HamType again with **Win + Space** afterward. From Preview 9 onward, the new IME takes over on the next input after you commit or cancel the current composition.
 
 To remove the IME, switch to another input method, close HamType and run **Uninstall.cmd**. Settings remain in `%LOCALAPPDATA%\HamType`. Words shared with KoeType remain in `%LOCALAPPDATA%\Hamster\Spelling.json`.
 
-This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the [release page](https://github.com/hamster-poodle/HamType/releases). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the release page for [HamType alone](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.24) or [the bundle with KoeType Beta 19](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.19). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).
