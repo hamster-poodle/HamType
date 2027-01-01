@@ -76,6 +76,8 @@
 
 未確定時に何も選んでいないときは、**Shift + →** で先頭から（先頭の2文節）、**Shift + ←** で末尾の2文節をまとめて選べます。文の途中では、**← / →** で文節を選び、**Shift + →** で次の助詞や単独数字も範囲の端に含められます（左側へ広げるなら **Shift + ←**）。同じ方向で範囲を広げ、逆方向で縮めます。範囲を広げる操作だけでは表記は変わりません。たとえば「角2」「角に」「核に」と変換されたときは、「角」や「核」を選んで **Shift + →** でまとめ、**Space** で「角煮」、**Enter** で確定できます。隣がないときもその1文節を選択し、確定しません。数字だけの入力やURLでは、入力先のアプリにキーを渡します。
 
+**独立した1桁の数字をかなに直す**：未確定時に、日本語の文頭や文中で独立した1桁の半角・全角数字も **← / →** で単独選択できます。文頭なら **→** を1回、**Space** を1回、**Enter** で確定できます（例：「3から始まる」→「さんから始まる」）。選んだ状態で **↑** を1回押すとカタカナ、もう1回押すとひらがなになります。文字数が変わっても他の部分は変わりません。自動置換や、単独数字の修正の自動学習は行いません。複数桁・小数・日付・URLは個々の桁に分かれません。数字だけの入力では、これまでどおり入力先のアプリにキーを渡します。
+
 **ひらがなとカタカナ**は、候補一覧の1行目と2行目です。「青井」のまま一覧を開くと、上から「あおい」「アオイ」「青井」と並びます。**↑** 1回で「アオイ」、もう1回で「あおい」を選べます。
 
 **変換する箇所が1つのとき**は、`aoi` と打って「青い」と出たら、**↑**（**Shift + Space**）で「アオイ」、**↓**（**Space**）で「葵」を直接選べます。**← →** で一覧を開くと「青い」のままで、開いた後も左右では表記は変わりません。「青井」「蒼い」「碧い」などの候補は要注意語やWindowsの日本語辞書によって変わります。
@@ -98,7 +100,7 @@
 
 **Space・↑↓・クリックで候補を選び直して確定すると、その語を自動登録します。** たとえば「青井さんと連絡しよう」を「葵さんと連絡しよう」に直すと、読み `あおい` と表記 `青井、葵` が残ります。次からはHamTypeでもKoeTypeでも、文脈に合わせて選びます。
 
-途中で通った候補、元に戻した語、確定前に消した語、Escで取り消した入力は登録しません。手動でまとめた複数文節、記号・絵文字、F6・F7・F10による文全体の切り替えも対象外です。登録した組は **要注意語** で編集・削除できます。
+途中で通った候補、元に戻した語、確定前に消した語、Escで取り消した入力は登録しません。手動でまとめた複数文節、単独の1桁数字の修正、記号・絵文字、F6・F7・F10による文全体の切り替えも対象外です。登録した組は **要注意語** で編集・削除できます。
 
 普段の候補にない方言、専門用語、固有名詞や、いつも決まった表記にしたい言葉を登録できます。入力画面の右上かタスクバーから **要注意語 → ＋ 追加** を開き、「読み」と「表記」を入力して **保存** します。次の入力から反映されます。
 
@@ -144,7 +146,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.25-Windows-x64.zip -Algorithm SHA256` を実行し、[単体版の配布ページ](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.25)の同名の `.sha256` と照合してください。セット版はファイル名を `HamType-KoeType-Windows-x64.zip` に替え、[KoeType Beta 20の配布ページ](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.20)で照合します。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.26-Windows-x64.zip -Algorithm SHA256` を実行し、[単体版の配布ページ](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.26)の同名の `.sha256` と照合してください。セット版はファイル名を `HamType-KoeType-Windows-x64.zip` に替え、[KoeType Beta 21の配布ページ](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.21)で照合します。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -153,7 +155,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.25-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.26-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）
@@ -175,6 +177,8 @@ Press **←** to select the last clause or **→** to select the first. Either k
 Type `hannei` for 反映, then press **Space** once for 繁栄. `hanneisuruto` converts to 反映すると. You can also type `han'ei` to mark the syllable boundary.
 
 During composition with nothing selected, **Shift + →** starts from the beginning (first two clauses) and **Shift + ←** selects the last two. You can also select a clause with **← / →** and press **Shift + →** to expand right to include an adjacent particle or standalone digit at the edge, or **Shift + ←** to expand left; press the opposite direction to shrink it. Expanding alone does not change the spelling. If there is no adjacent clause, the single clause stays selected without committing. For example, if 東京 and 大学 are separate, you can select and convert 東京大学 as one word; for `角2`, `角に`, or `核に`, select `角` or `核`, press **Shift + →** to include the next part, press **Space** for `角煮`, and press **Enter** to commit. Manually combined clauses are not learned as words in the shared dictionary. For digits alone and URLs, the app handles the shortcut.
+
+During composition, standalone single half-width or full-width digits at the start or middle of a Japanese sentence can also be selected individually with **← / →**. At the start of a sentence, press **→** once, **Space** once, and **Enter** to commit (for example, `3から始まる` → `さんから始まる`). Once selected, press **↑** once for katakana, or **↑** again for hiragana. The rest of the text stays unchanged even when the character count changes. Standalone single-digit edits are not replaced automatically or learned in the shared dictionary. Multi-digit numbers, decimals, dates, and URLs are not split into individual digits. For digits alone, key presses continue to pass through to the app.
 
 After 。, ！, ？ or 、, press **←** to edit the preceding word without deleting the punctuation. For example, in して見た！, select 見た and click みた to get してみた！. Starting the next sentence after 。, ！ or ？ commits the previous one. A comma keeps the sentence open. Press **Space** immediately after `!` to choose an emoji.
 
@@ -198,4 +202,4 @@ To update, extract the new ZIP to a separate folder and run **Install.cmd**. Kee
 
 To remove the IME, switch to another input method, close HamType and run **Uninstall.cmd**. Settings remain in `%LOCALAPPDATA%\HamType`. Words shared with KoeType remain in `%LOCALAPPDATA%\Hamster\Spelling.json`.
 
-This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the release page for [HamType alone](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.25) or [the bundle with KoeType Beta 20](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.20). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the release page for [HamType alone](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.26) or [the bundle with KoeType Beta 21](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.21). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).

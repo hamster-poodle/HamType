@@ -260,7 +260,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 else parts.Add(new(fragment, [fragment], 0) { Kind = IsKana(fragment) ? PartKind.Word : PartKind.Fixed });
             }
             Reading = new(kana, tail);
-            Last = new(kana, parts.ToArray());
+            Last = Frame.Editable(kana, parts.ToArray());
         }
 
         public void LeaveChoices(bool extend = false)
@@ -351,7 +351,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 }
                 return ConversionNavigation.Move(Last.Parts, from, action, static p => p.Selectable);
             }
-            // A Shift selection may end on a particle or a digit. Ordinary
+            // A Shift selection may end on a particle. Ordinary
             // navigation still addresses only the editable words inside it.
             int active = selected;
             if (anchor != selected)
@@ -384,6 +384,8 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                     Last = Last with { Parts = Array.ConvertAll(Last.Parts, p =>
                     {
                         if (p.Kind == PartKind.Bracket) return Brackets.Literal(p.Kana);
+                        if (p.IsRange && p.Kana is [var digit] && char.IsDigit(digit))
+                            return p with { Pick = p.Forms.Length - 1, BeforeChoice = null };
                         string value = Override == Hiragana ? p.Kana : Romaji.Katakana(p.Kana);
                         return p with { Forms = p.Selectable ? [value, ..p.Forms] : [value],
                             Pick = 0, CandidateStart = 0, BeforeChoice = null };
@@ -397,7 +399,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 int from = selected < 0 ? next : selected;
                 if (selected < 0)
                 {
-                    // From the caret, include a trailing particle or leading digit.
+                    // From the caret, include a trailing particle.
                     int edge = Adjacent(from, !left);
                     if (JoinReading(edge) != null && !Last.Parts[edge].Selectable)
                     {
@@ -414,7 +416,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 }
                 // An empty selection hands the arrow to the host and commits.
                 // Keep the starting clause if there's no joinable neighbor.
-                if (selected < 0 && IsKana(Last.Parts[from].Kana))
+                if (selected < 0 && JoinReading(from) != null)
                     Select(converter, from, from);
                 return;
             }
@@ -445,12 +447,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             if (index < 0 || index >= Last.Parts.Length) return null;
             var part = Last.Parts[index];
             if (part.IsRange) return part.RangeKana;
-            if (part.Selectable || part.Kind == PartKind.Continuation) return IsKana(part.Kana) ? part.Kana : null;
-            if (part.Kana is not [var digit] || part.Value != part.Kana ||
-                WindowsJapanese.DigitReading(digit) is not { } reading) return null;
-            int at = 0;
-            for (int i = 0; i < index; ++i) at += Last.Parts[i].Kana.Length;
-            return WindowsJapanese.IsolatedDigit(Last.Kana, at) ? reading : null;
+            return (part.Selectable || part.Kind == PartKind.Continuation) && IsKana(part.Kana) ? part.Kana : null;
         }
 
         void Select(Converter converter, int origin, int next, int delta = 0)
@@ -495,10 +492,11 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
     Sentence current = new();
     public bool Active => current.HasText || sealedLines.Count > 0;
     public bool Submitted => !current.HasText && sealedLines is [.., { Entered: true }];
-    // A registered token inside an address (e.g. github.com) isn't a word to edit.
+    // While digit input is pending the host needn't wait. Once settled, a
+    // manual choice such as さん can outlive the surrounding Japanese text.
     public bool PassVerticalArrows => !current.Choosing && !current.HasMark &&
-        (current.Raw.All(char.IsAsciiDigit) || Romaji.IsAddress(current.Raw, converter.Latin) ||
-         !current.Pending && current.Reading.Tail.Length == 0 && !current.Last.Parts.Any(p => p.Selectable));
+        (Romaji.IsAddress(current.Raw, converter.Latin) || (current.Pending ? current.Raw.All(char.IsAsciiDigit) :
+         current.Reading.Tail.Length == 0 && !current.Last.Parts.Any(p => p.Selectable)));
     public bool HasCorrections => committedChoices.Count != 0;
     public bool HasLiveCorrections => liveChoices.Count != 0;
 
@@ -586,7 +584,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 Schedule(true);
                 current.Override = key;
                 break;
-            case Up or Down or ExtendLeft or ExtendRight when PassVerticalArrows: break;
+            case Left or Right or Up or Down or ExtendLeft or ExtendRight when PassVerticalArrows: break;
             case ExtendLeft: case ExtendRight:
             case ' ': case Previous: case NextClause: case PreviousClause: case Left: case Right: case Up: case Down:
             case >= FirstCandidate and <= LastCandidate:

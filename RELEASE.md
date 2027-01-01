@@ -1,8 +1,18 @@
-# HamType 0.1.0 Preview 25
+# HamType 0.1.0 Preview 26
 
-**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.25/HamType-0.1.0-preview.25-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.25/HamType-0.1.0-preview.25-Windows-x64.zip.sha256)
+**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.26/HamType-0.1.0-preview.26-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.26/HamType-0.1.0-preview.26-Windows-x64.zip.sha256)
 
-**[HamType Preview 25 ＋ KoeType Beta 20 セット版](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.20/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.20/HamType-KoeType-Windows-x64.zip.sha256)
+**[HamType Preview 26 ＋ KoeType Beta 21 セット版](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.21/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.21/HamType-KoeType-Windows-x64.zip.sha256)
+
+## 独立した1桁の数字をかなに変換
+
+未確定時に、日本語の文頭や文中で独立した1桁の半角・全角数字を **← / →** で単独選択して変換できます。
+
+- 選んだ状態で **Space** 1回でひらがな、**↑** 1回でカタカナ、もう1回でひらがなになります。文頭なら **→** を1回、**Space** を1回、**Enter** で確定できます（例：「3から始まる」→「さんから始まる」）
+- 文字数が変わっても他の部分は変わりません
+- 自動置換はしません。単独数字の修正は個人辞書（要注意語）に自動登録されません
+- 複数桁・小数・日付・URLは個々の桁に分かれません。数字だけの入力では、入力先のアプリにキーを渡します
+- **Shift + ← / →** で「角2」などをまとめて変換する操作もそのまま使えます
 
 ## 助詞や単独数字までまとめて範囲変換
 
@@ -50,4 +60,4 @@ Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 1
 
 **削除**は別の入力方式に切り替えてから `Uninstall.cmd` を実行します。設定と辞書は残ります。
 
-[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.25/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.25/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)
+[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.26/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.26/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)

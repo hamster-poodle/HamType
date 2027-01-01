@@ -350,6 +350,72 @@ try
     Console.WriteLine("PASS: Shift+arrows join and shrink clauses without learning fragments");
 
     var beforeJoin = File.ReadAllBytes(local);
+    foreach (var (raw, text, reading) in DigitCases.Sentences)
+    {
+        string digit = text[..1], rest = text[1..], katakana = Romaji.Katakana(reading);
+        var menu = await Type(raw + Composer.Right);
+        Focus(menu, text, digit, 0);
+        Check(menu.Options.SequenceEqual([reading, katakana, digit]), $"Digit menu for {raw}");
+        Focus(await Type(" "), reading + rest, reading, 0);
+        Check(!session.HasLiveCorrections, $"Learned digit in {raw}");
+        Focus(await Type(Composer.Up.ToString()), text, digit, 0);
+        Focus(await Type(Composer.Up.ToString()), katakana + rest, katakana, 0);
+        Focus(await Type(Composer.Up.ToString()), reading + rest, reading, 0);
+        Check((await Type("\r")).Commit == reading + rest, $"Commit digit in {raw}");
+    }
+    Focus(await Type("kyouha3kai" + Composer.Right + Composer.Right), "今日は3回", "3", 3);
+    Focus(await Type(" "), "今日はさん回", "さん", 3);
+    Focus(await Type(Composer.Right.ToString()), "今日はさん回", "回", 5);
+    Focus(await Type(Composer.Left.ToString()), "今日はさん回", "さん", 3);
+    Focus(await Type(Composer.ExtendRight.ToString()), "今日はさん回", "さん回", 3);
+    Focus(await Type(Composer.ExtendLeft.ToString()), "今日はさん回", "さん", 3);
+    Check((await Type("desu\r")).Commit == "今日はさん回です", "Continued input lost digit choice");
+    Focus(await Type("3kai" + Composer.Left + Composer.Left), "3回", "3", 0);
+    Focus(await Type(Composer.ExtendRight.ToString()), "3回", "3回", 0);
+    Focus(await Type(Composer.ExtendLeft.ToString()), "3回", "3", 0);
+    Check((await Type("   \r")).Commit == "3回", "Returning to the original digit");
+    foreach (char shift in new[] { Composer.ExtendRight, Composer.ExtendLeft })
+    {
+        Focus(await Type("3youchuuigo." + shift), "3要注意語。", "3", 0);
+        Focus(await Type(" "), "さん要注意語。", "さん", 0);
+        session.Reset();
+        Focus(await Type("youchuuigo3" + Composer.Left + " ." + shift), "要注意語さん。", "さん", 4);
+        Focus(await Type(Composer.Up.ToString()), "要注意語3。", "3", 4);
+        session.Reset();
+        Focus(await Type("kaku2" + Composer.ExtendRight + " ." + shift), "角煮。", "角煮", 0);
+        Check((await Type("\r")).Commit == "角煮。", "Shift committed a joined digit before Enter");
+    }
+    await Type("kaku23");
+    Focus(await Type("\b" + Composer.Left), "書く2", "2", 2);
+    session.Reset();
+    await Type("3kai");
+    Check((await Type("\b\b" + Composer.Right)) is { Choosing: false, Options.Length: 0 } && session.PassVerticalArrows,
+        "A digit left alone by Backspace kept its menu");
+    session.Reset();
+    await Type("3kai" + Composer.Right + " ");
+    Focus(await Type("\b\b" + Composer.Right), "さん", "さん", 0);
+    Focus(await Type(Composer.Up.ToString()), "3", "3", 0);
+    session.Reset();
+    var wide = await engine.ConvertAsync("３かい");
+    Check(wide.Parts[0].Value == "３" && wide.Parts[0].Forms is ["さん", "サン", "３"],
+        "Full-width digit lost its original spelling");
+    foreach (string literal in new[] { "3", "3.", "(3)", "123", "2.5", "2026/1/3", "2026-1-3", "1,234", "AI3", "https://github.com/3", "youchuuigo" })
+    {
+        var unchanged = await Type(literal);
+        Check(session.PassVerticalArrows, $"Literal captured arrows: {literal}");
+        foreach (var arrow in new[] { Composer.Left, Composer.Right, Composer.Up, Composer.Down, Composer.ExtendLeft, Composer.ExtendRight })
+        {
+            var cursor = await Type(arrow.ToString());
+            Check(!cursor.Choosing && cursor.Live == unchanged.Live, $"Selected a literal in {literal}");
+        }
+        session.Reset();
+    }
+    Check((await Type("3 ")) is { Live: "3", Choosing: false, Options.Length: 0 }, "Space changed a number without Japanese text");
+    session.Reset();
+    await engine.ConvertAsync("さん");
+    Check(beforeJoin.SequenceEqual(File.ReadAllBytes(local)), "Digit script changes reached the dictionary");
+    Console.WriteLine("PASS: isolated digits are editable at the start and within Japanese text without learning");
+
     foreach (var (raw, head, tail) in new[] { ("kakuni", "核", "に"), ("kaku2", "書く", "2") })
     {
         foreach (char arrow in new[] { Composer.ExtendRight, Composer.ExtendLeft })
@@ -362,7 +428,12 @@ try
         }
         var first = await Type(raw + Composer.Right);
         Focus(first, head + tail, head, 0);
-        Focus(await Type(Composer.Left.ToString()), head + tail, head, 0);
+        if (tail == "2")
+        {
+            Focus(await Type(Composer.Left.ToString()), head + tail, tail, head.Length);
+            Focus(await Type(Composer.Right.ToString()), head + tail, head, 0);
+        }
+        else Focus(await Type(Composer.Left.ToString()), head + tail, head, 0);
         int corner = Array.IndexOf(first.Options, "角");
         Check(corner >= 0, $"Missing 角 for {raw}");
         Focus(await Type(((char)(Composer.FirstCandidate + corner)).ToString()), "角" + tail, "角", 0);
@@ -398,7 +469,10 @@ try
     Focus(await Type("kakuni" + Composer.Right + " " + Composer.Right + "  "), "角2", "2", 1);
     Focus(await Type(Composer.ExtendLeft + " "), "角煮", "角煮", 0);
     Check(!session.HasLiveCorrections && (await Type("\r")).Commit == "角煮", "Learned a converted digit");
-    Focus(await Type("kaku2" + Composer.Left), "書く2", "書く", 0);
+    var twoMenu = await Type("kaku2" + Composer.Left);
+    Focus(twoMenu, "書く2", "2", 2);
+    Check(twoMenu.Options is ["に", "ニ", "2"], "A learned に/2 pair displaced the digit menu");
+    Focus(await Type(Composer.ExtendLeft + " "), "角煮", "角煮", 0);
     session.Reset();
     WordBook.Save(local, [new("かく", ["核"])]);
     Check(!(await Type("kakuni" + Composer.ExtendRight)).Choosing, "Extended across a fixed spelling");

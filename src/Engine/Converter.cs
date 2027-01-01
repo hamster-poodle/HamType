@@ -11,7 +11,8 @@ public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateSt
     internal PartKind Kind { get; init; }
     internal bool Common { get; init; }
     internal bool InExpression { get; init; }
-    // A joined reading can sound out a digit. Kana always indexes the original input.
+    // An isolated digit and a joined phrase can have a separate, non-learnable
+    // reading. Kana always indexes the original input.
     internal string? RangeKana { get; init; }
     internal bool IsRange => RangeKana != null;
     internal string? BeforeChoice { get; init; }
@@ -35,6 +36,26 @@ public sealed record Frame(string Kana, Part[] Parts, bool Ranked = false)
 {
     public string Text => string.Concat(Parts.Select(p => p.Value));
     internal static Frame Literal(string kana) => new(kana, [new(kana, [kana], 0)]);
+
+    internal static Frame Editable(string kana, Part[] parts)
+    {
+        // Recheck the whole reading after deletion: "3回" can become a literal "3".
+        bool japanese = kana.AsSpan().ContainsAnyInRange('ぁ', 'ゖ');
+        for (int i = 0, at = 0; i < parts.Length; at += parts[i].Kana.Length, i++)
+        {
+            var part = parts[i];
+            if (part.Kana is not [var c] || part.Value != part.Kana) continue;
+            // Romaji renders date separators in 2026-1-3 as ー.
+            if (c == 'ー' && at > 0 && at + 1 < kana.Length &&
+                char.IsDigit(kana[at - 1]) && char.IsDigit(kana[at + 1]))
+                parts[i] = new(part.Kana, [part.Kana], 0);
+            if (!char.IsDigit(c)) continue;
+            if (japanese && WindowsJapanese.IsolatedDigit(kana, at) && WindowsCandidates.DigitMenu(c) is { Length: > 0 } menu)
+                parts[i] = new(part.Kana, menu, menu.Length - 1, menu.Length) { RangeKana = menu[0] };
+            else if (part.IsRange) parts[i] = new(part.Kana, [part.Kana], 0);
+        }
+        return new(kana, parts);
+    }
 
     // Space and automatic ranking must query exactly the same reading, e.g.
     // はかる for 図 + る, but just しんど for 震度 + を.
@@ -313,7 +334,7 @@ public sealed class Converter : IDisposable
                 result[i] = result[i] with { Kind = PartKind.Continuation };
             }
             if (work.Kana.Contains('「')) Brackets.Match(result);
-            return new(work.Kana, result);
+            return Frame.Editable(work.Kana, result);
         }
     }
 

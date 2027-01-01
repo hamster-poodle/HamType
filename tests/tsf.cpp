@@ -683,6 +683,16 @@ static void test(const wchar_t* path, bool update) {
     key(VK_ESCAPE);
     expectCommitted(ctx.Get());
     std::cout << "PASS: TSF Shift+arrows join and shrink 東京大学, highlight and convert the full range" << std::endl;
+    type("3KARAHAJIMARU");
+    key(VK_RIGHT);
+    clause(L"3から始まる", L"3");
+    if (window) checkList(window, L"3", L"さん", L"さん", L"サン");
+    key(VK_SPACE);
+    clause(L"さんから始まる", L"さん");
+    key(VK_ESCAPE);
+    expect(ctx.Get(), owner, L"");
+    expectCommitted(ctx.Get());
+    std::cout << "PASS: TSF Right selects the leading 3 and Space changes only that digit to さん" << std::endl;
     for (bool digit : {false, true}) {
         type(digit ? "KAKU2" : "KAKUNI");
         auto text = digit ? L"書く2" : L"核に";

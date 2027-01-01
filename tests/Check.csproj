@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup><ProjectReference Include="../src/Engine/Engine.csproj" /></ItemGroup>
-  <ItemGroup><Compile Remove="Window/**" /></ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Window/**" />
+    <Compile Include="../../KoeType/tests/DigitCases.cs" Link="DigitCases.cs" />
+  </ItemGroup>
 </Project>

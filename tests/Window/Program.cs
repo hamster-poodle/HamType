@@ -419,6 +419,16 @@ static class TestWindow
                         throw new Exception("Joined conversion did not commit");
                     editor.Clear();
                     Console.WriteLine("PASS: WPF Shift+arrows join and shrink 東京大学, click and commit 東京大學");
+                    Type("3karahajimaru");
+                    KeyDown(Key.Right);
+                    await Target("3", 0, "さん");
+                    KanaFirst(choices, "さん", "サン");
+                    KeyDown(Key.Space);
+                    await Target("さん", 0, "3");
+                    KeyDown(Key.Return);
+                    await Expect("さんから始まる");
+                    editor.Clear();
+                    Console.WriteLine("PASS: WPF select just the leading 3 and commit さんから始まる");
                     foreach (var (raw, head, tail) in new[] { ("kakuni", "核", "に"), ("kaku2", "書く", "2") })
                     {
                         Type(raw);
