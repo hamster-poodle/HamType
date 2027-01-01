@@ -146,7 +146,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.26-Windows-x64.zip -Algorithm SHA256` を実行し、[単体版の配布ページ](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.26)の同名の `.sha256` と照合してください。セット版はファイル名を `HamType-KoeType-Windows-x64.zip` に替え、[KoeType Beta 21の配布ページ](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.21)で照合します。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.26-Windows-x64.zip -Algorithm SHA256` を実行し、[単体版の配布ページ](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.26)の同名の `.sha256` と照合してください。セット版はファイル名を `HamType-KoeType-Windows-x64.zip` に替え、[KoeType Beta 22の配布ページ](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.22)で照合します。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -202,4 +202,4 @@ To update, extract the new ZIP to a separate folder and run **Install.cmd**. Kee
 
 To remove the IME, switch to another input method, close HamType and run **Uninstall.cmd**. Settings remain in `%LOCALAPPDATA%\HamType`. Words shared with KoeType remain in `%LOCALAPPDATA%\Hamster\Spelling.json`.
 
-This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the release page for [HamType alone](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.26) or [the bundle with KoeType Beta 21](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.21). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the release page for [HamType alone](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.26) or [the bundle with KoeType Beta 22](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.22). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).

@@ -2,7 +2,7 @@
 
 **[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.26/HamType-0.1.0-preview.26-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.26/HamType-0.1.0-preview.26-Windows-x64.zip.sha256)
 
-**[HamType Preview 26 ＋ KoeType Beta 21 セット版](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.21/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.21/HamType-KoeType-Windows-x64.zip.sha256)
+**[HamType Preview 26 ＋ KoeType Beta 22 セット版](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.22/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.22/HamType-KoeType-Windows-x64.zip.sha256)
 
 ## 独立した1桁の数字をかなに変換
 
