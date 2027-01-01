@@ -20,10 +20,9 @@
 </p>
 
 <p align="center">
-  Enterなしで続きを打てます。未確定時は <kbd>←</kbd> <kbd>→</kbd> で語を選びます。<br>
-  <kbd>Shift</kbd> を押しながら左右で隣まで範囲を広げ、逆向きで縮めます。<br>
-  <code>kaku2</code> で「書く2」と出ても、「書く」を選んで <kbd>Shift</kbd>+<kbd>→</kbd>、続けて <kbd>Space</kbd> で「角煮」に。<br>
-  「3から始まる」は、<kbd>→</kbd> を1回、続けて <kbd>Space</kbd> を1回で「さんから始まる」に。<br>
+  Enterなしで続きを打て、確定前なら気になる箇所だけ見直せます。<br>
+  <kbd>←</kbd> <kbd>→</kbd> で語を選び、区切りが違えば <kbd>Shift</kbd>+<kbd>←</kbd>/<kbd>→</kbd> で範囲を広げたり縮めたり。<br>
+  範囲が決まったら、<kbd>↑</kbd> <kbd>↓</kbd> や <kbd>Space</kbd> でその箇所だけまとめて変換できます。<br>
   「。」「！」「？」を打ったあとも、<kbd>←</kbd> で直前の語に戻り、<kbd>↑</kbd> <kbd>↓</kbd> で候補を選べます。
 </p>
 
