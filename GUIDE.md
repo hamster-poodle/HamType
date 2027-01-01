@@ -50,7 +50,7 @@
 | 表記を変えずに候補を開く | ← で最後、→ で最初 |
 | 前の候補／次の候補を選ぶ | ↑ / ↓（Shift + Space / Space でも選択） |
 | 直す箇所を前後に移す | ← / →（Shift + Tab / Tab でも移動） |
-| 隣の文節まで選択範囲を広げる | Shift + ← / Shift + →（逆方向で縮小） |
+| 助詞・単独数字を含む隣の文節まで選択範囲を広げる | Shift + ← / Shift + →（逆方向で縮小） |
 | ひらがな／カタカナ／元の英字にする | F6 / F7 / F10 |
 | 表示中の文字を1文字消す／未確定の文を取り消す | Backspace / Esc |
 
@@ -74,7 +74,7 @@
 
 **分かれた文節をまとめて変換する**：「東京」と「大学」に分かれたときは、**Shift + →** で「東京大学」全体を選び、**Space** や **↑ / ↓** で候補を選べます。そのまま続きを打つか、**Enter** で確定します。
 
-何も選んでいないときは **Shift + →** で先頭の2文節、**Shift + ←** で末尾の2文節をまとめて選べます。文の途中では、**← / →** で片方を選び、**Shift** を押しながら隣の文節の方向に矢印を押します。同じ方向で範囲を広げ、逆方向で縮めます。隣がないときもその1文節を選択し、確定しません。数字だけの入力やURLでは、入力先のアプリにキーを渡します。
+未確定時に何も選んでいないときは、**Shift + →** で先頭から（先頭の2文節）、**Shift + ←** で末尾の2文節をまとめて選べます。文の途中では、**← / →** で文節を選び、**Shift + →** で次の助詞や単独数字も範囲の端に含められます（左側へ広げるなら **Shift + ←**）。同じ方向で範囲を広げ、逆方向で縮めます。範囲を広げる操作だけでは表記は変わりません。たとえば「角2」「角に」「核に」と変換されたときは、「角」や「核」を選んで **Shift + →** でまとめ、**Space** で「角煮」、**Enter** で確定できます。隣がないときもその1文節を選択し、確定しません。数字だけの入力やURLでは、入力先のアプリにキーを渡します。
 
 **ひらがなとカタカナ**は、候補一覧の1行目と2行目です。「青井」のまま一覧を開くと、上から「あおい」「アオイ」「青井」と並びます。**↑** 1回で「アオイ」、もう1回で「あおい」を選べます。
 
@@ -144,7 +144,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 - **日本語の言語機能が必要です**：Windowsの「設定 → 時刻と言語 → 言語と地域」で日本語を追加し、言語オプションの「基本の入力」と「Microsoft IME」を確認します。
 - **辞書変換のみ**：ZIPをすべて展開し、`app` フォルダを `HamType.exe` と同じ場所に置きます。`VCRUNTIME140` や `MSVCP140` がない場合は、Microsoftの [Visual C++ x64 ランタイム](https://aka.ms/vs/17/release/vc_redist.x64.exe) をインストールして開き直します。
 - **Win + Space に出ない**：`HamType.exe` だけでは登録されません。`Install.cmd` の完了と日本語の言語オプションのキーボード一覧を確認します。
-- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.24-Windows-x64.zip -Algorithm SHA256` を実行し、[単体版の配布ページ](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.24)の同名の `.sha256` と照合してください。セット版はファイル名を `HamType-KoeType-Windows-x64.zip` に替え、[KoeType Beta 19の配布ページ](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.19)で照合します。
+- **起動時の警告**：配布版は未署名です。PowerShellで `Get-FileHash .\HamType-0.1.0-preview.25-Windows-x64.zip -Algorithm SHA256` を実行し、[単体版の配布ページ](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.25)の同名の `.sha256` と照合してください。セット版はファイル名を `HamType-KoeType-Windows-x64.zip` に替え、[KoeType Beta 20の配布ページ](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.20)で照合します。
 
 [不具合の報告](https://github.com/hamster-poodle/HamType/issues)には、バージョン、アプリ名、再現できる短い入力例と期待した変換結果を添えてください。
 
@@ -153,7 +153,7 @@ HamTypeは変換のために入力文を外部へ送信せず、入力履歴を�
 Windows 11 x64、日本語言語機能、PowerShell 7、.NET 10 SDK、Visual Studio C++ x64 Build Tools、Windows SDKを使用します。共通ライブラリ `Hamster.Spelling` のある [KoeType](https://github.com/hamster-poodle/KoeType) と HamType を同じ親フォルダに配置してください。`prepare.ps1` はKoeTypeのビルド済みモデルか、指定した[リリース](https://github.com/hamster-poodle/HamType/releases)のZIPからモデル・トークナイザー・ライセンスを取得し、SHA-256を検証します。
 
 ```powershell
-./build.ps1 -Assets ./HamType-0.1.0-preview.24-Windows-x64.zip -Test -Zip
+./build.ps1 -Assets ./HamType-0.1.0-preview.25-Windows-x64.zip -Test -Zip
 # 2回目以降
 ./build.ps1 -Test
 # 両アプリを同梱（KoeTypeのビルド環境も必要）
@@ -174,7 +174,7 @@ Press **←** to select the last clause or **→** to select the first. Either k
 
 Type `hannei` for 反映, then press **Space** once for 繁栄. `hanneisuruto` converts to 反映すると. You can also type `han'ei` to mark the syllable boundary.
 
-With nothing selected, **Shift + →** selects the first two clauses and **Shift + ←** selects the last two. Press again in the same direction to expand the selection or in the opposite direction to shrink it. If there is no adjacent clause, the single clause stays selected without committing. For example, if 東京 and 大学 are separate, you can select and convert 東京大学 as one word. Manually combined clauses are not learned as words in the shared dictionary. For digits alone and URLs, the app handles the shortcut.
+During composition with nothing selected, **Shift + →** starts from the beginning (first two clauses) and **Shift + ←** selects the last two. You can also select a clause with **← / →** and press **Shift + →** to expand right to include an adjacent particle or standalone digit at the edge, or **Shift + ←** to expand left; press the opposite direction to shrink it. Expanding alone does not change the spelling. If there is no adjacent clause, the single clause stays selected without committing. For example, if 東京 and 大学 are separate, you can select and convert 東京大学 as one word; for `角2`, `角に`, or `核に`, select `角` or `核`, press **Shift + →** to include the next part, press **Space** for `角煮`, and press **Enter** to commit. Manually combined clauses are not learned as words in the shared dictionary. For digits alone and URLs, the app handles the shortcut.
 
 After 。, ！, ？ or 、, press **←** to edit the preceding word without deleting the punctuation. For example, in して見た！, select 見た and click みた to get してみた！. Starting the next sentence after 。, ！ or ？ commits the previous one. A comma keeps the sentence open. Press **Space** immediately after `!` to choose an emoji.
 
@@ -198,4 +198,4 @@ To update, extract the new ZIP to a separate folder and run **Install.cmd**. Kee
 
 To remove the IME, switch to another input method, close HamType and run **Uninstall.cmd**. Settings remain in `%LOCALAPPDATA%\HamType`. Words shared with KoeType remain in `%LOCALAPPDATA%\Hamster\Spelling.json`.
 
-This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the release page for [HamType alone](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.24) or [the bundle with KoeType Beta 19](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.19). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).
+This preview is unsigned. Compare the archive's SHA-256 with the `.sha256` on the release page for [HamType alone](https://github.com/hamster-poodle/HamType/releases/tag/v0.1.0-preview.25) or [the bundle with KoeType Beta 20](https://github.com/hamster-poodle/KoeType/releases/tag/v1.0.1-beta.20). The model and .NET runtime are bundled. If the editor shows `辞書変換のみ`, check the [Visual C++ x64 runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe).

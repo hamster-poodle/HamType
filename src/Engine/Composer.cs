@@ -46,6 +46,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
         public char Override;
         // Shift moves the selected clause while the anchor stays in place.
         int selected = -1, anchor = -1, targetEnd;
+        (Frame Frame, int Anchor, int Selected)? joined;
         int TargetStart => Math.Min(anchor, selected);
         Part? target;
         readonly Queue<(char Key, string Kana)> requests = new();
@@ -156,6 +157,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 {
                     // Finish earlier edits before converting a typed suffix.
                     target = null;
+                    joined = null;
                     selected = anchor = -1;
                     if (requests.Count == 0) continuing = false;
                     Start(converter, requests.TryPeek(out var following) ? following.Kana : Reading.Kana);
@@ -276,6 +278,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             continuing = false;
             candidates = null;
             target = null;
+            joined = null;
             selected = anchor = -1;
         }
 
@@ -312,6 +315,7 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             target = target with { Pick = pick, BeforeChoice = target.BeforeChoice ?? target.Value };
             // Browsing alone never changes segmentation. Only replace the chosen
             // reading span, even if a background scorer still holds the old frame.
+            if (anchor != selected) joined = (Last, anchor, selected);
             selected = anchor = TargetStart;
             Last = Last with { Parts = [.. Last.Parts.AsSpan(0, selected), target, .. Last.Parts.AsSpan(targetEnd)] };
             if (target.Kind == PartKind.Bracket) Brackets.Match(Last.Parts, selected);
@@ -347,7 +351,22 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                 }
                 return ConversionNavigation.Move(Last.Parts, from, action, static p => p.Selectable);
             }
-            var (next, delta) = Move(selected);
+            // A Shift selection may end on a particle or a digit. Ordinary
+            // navigation still addresses only the editable words inside it.
+            int active = selected;
+            if (anchor != selected)
+            {
+                int first = TargetStart, count = targetEnd - first;
+                active = key == Left || key != Right && selected < anchor
+                    ? Array.FindIndex(Last.Parts, first, count, static p => p.Selectable)
+                    : Array.FindLastIndex(Last.Parts, targetEnd - 1, count, static p => p.Selectable);
+                if (key is Left or Right)
+                {
+                    Select(converter, active, active);
+                    return;
+                }
+            }
+            var (next, delta) = Move(active);
             if (next < 0)
             {
                 if (!continuing && HasMark && key is Left or Right or NextClause or PreviousClause) choosingMark = true;
@@ -370,25 +389,68 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
                             Pick = 0, CandidateStart = 0, BeforeChoice = null };
                     }) };
                 }
-                // From the caret, enter at the near end and include its neighbor.
+                bool left = key == ExtendLeft;
+                // Reversing Shift must still shrink a range after cycling its menu.
+                if (joined is { } prior && left == (prior.Selected > prior.Anchor))
+                    (Last, anchor, selected) = prior;
+
                 int from = selected < 0 ? next : selected;
-                if (selected < 0) next = Move(from).Index;
-                if (key == ExtendLeft ? next < from : next > from)
-                    Select(converter, selected < 0 ? from : anchor, next);
+                if (selected < 0)
+                {
+                    // From the caret, include a trailing particle or leading digit.
+                    int edge = Adjacent(from, !left);
+                    if (JoinReading(edge) != null && !Last.Parts[edge].Selectable)
+                    {
+                        Select(converter, edge, from);
+                        if (selected >= 0) return;
+                    }
+                }
+                next = Adjacent(from, left);
+                if (JoinReading(next) != null)
+                {
+                    if (next == anchor && !Last.Parts[next].Selectable)
+                        Select(converter, from, from);
+                    else Select(converter, selected < 0 ? from : anchor, next);
+                }
                 // An empty selection hands the arrow to the host and commits.
                 // Keep the starting clause if there's no joinable neighbor.
                 if (selected < 0 && IsKana(Last.Parts[from].Kana))
                     Select(converter, from, from);
                 return;
             }
-            if (target != null && next == selected)
+            if (target != null && next == active)
             {
                 if (delta != 0) Pick(delta);
                 return;
             }
-            if (anchor != selected && key is Left or Right)
-                next = key == Left ? TargetStart : Math.Max(anchor, selected);
             Select(converter, next, next, delta);
+        }
+
+        // Inflections belong to their verb. Standalone particles after nouns
+        // are individual Shift stops even though plain arrows skip them.
+        int Adjacent(int from, bool left)
+        {
+            if (!left)
+            {
+                Last.Clause(from, out int end);
+                return end;
+            }
+            int head = from - 1;
+            while (head >= 0 && Last.Parts[head].Kind == PartKind.Continuation) head--;
+            return head >= 0 && Last.Parts[head].Kind == PartKind.Phrase ? head : from - 1;
+        }
+
+        string? JoinReading(int index)
+        {
+            if (index < 0 || index >= Last.Parts.Length) return null;
+            var part = Last.Parts[index];
+            if (part.IsRange) return part.RangeKana;
+            if (part.Selectable || part.Kind == PartKind.Continuation) return IsKana(part.Kana) ? part.Kana : null;
+            if (part.Kana is not [var digit] || part.Value != part.Kana ||
+                WindowsJapanese.DigitReading(digit) is not { } reading) return null;
+            int at = 0;
+            for (int i = 0; i < index; ++i) at += Last.Parts[i].Kana.Length;
+            return WindowsJapanese.IsolatedDigit(Last.Kana, at) ? reading : null;
         }
 
         void Select(Converter converter, int origin, int next, int delta = 0)
@@ -398,16 +460,23 @@ public sealed class Composer(Converter converter, bool deferLearning = false) : 
             {
                 // Include inflections and intervening particles, but never cross
                 // a fixed spelling, a separator or a literal Latin token.
-                var span = Last.Parts[Math.Min(origin, next)..end];
-                if (span.Any(p => !p.Selectable && p.Kind != PartKind.Continuation || !IsKana(p.Kana))) return;
+                int start = Math.Min(origin, next);
+                var span = Last.Parts[start..end];
+                var reading = new StringBuilder();
+                for (int i = start; i < end; ++i)
+                {
+                    if (JoinReading(i) is not { } kana) return;
+                    reading.Append(kana);
+                }
                 word = new(string.Concat(span.Select(p => p.Kana)), [string.Concat(span.Select(p => p.Value))], 0)
-                    { IsRange = true };
+                    { RangeKana = reading.ToString() };
             }
             Override = '\0';
             anchor = origin;
             selected = next;
             targetEnd = end;
             target = word;
+            joined = null;
             // A learned pair must not hide the rest of the Windows list, even
             // for names and inflected words. Full lists and literal keys need no lookup.
             if (target.HasFullList)

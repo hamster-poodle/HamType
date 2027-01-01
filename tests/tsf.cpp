@@ -683,6 +683,27 @@ static void test(const wchar_t* path, bool update) {
     key(VK_ESCAPE);
     expectCommitted(ctx.Get());
     std::cout << "PASS: TSF Shift+arrows join and shrink 東京大学, highlight and convert the full range" << std::endl;
+    for (bool digit : {false, true}) {
+        type(digit ? "KAKU2" : "KAKUNI");
+        auto text = digit ? L"書く2" : L"核に";
+        auto head = digit ? L"書く" : L"核";
+        key(VK_RIGHT);
+        clause(text, head);
+        if (window) checkList(window, head, L"角");
+        shifted(VK_RIGHT);
+        clause(text, text);
+        if (window) checkList(window, text, L"角煮", L"かくに", L"カクニ");
+        shifted(VK_LEFT);
+        clause(text, head);
+        shifted(VK_RIGHT);
+        key(VK_SPACE);
+        clause(L"角煮", L"角煮");
+        if (window) checkList(window, L"角煮", text);
+        key(VK_ESCAPE);
+        expect(ctx.Get(), owner, L"");
+        expectCommitted(ctx.Get());
+    }
+    std::cout << "PASS: TSF Shift+arrows include に and 2 in the open candidate list; one Space selects 角煮" << std::endl;
     // Windows candidates can already be used while the scoring model is
     // still loading. This is the first result that requires that model.
     type("SHINDOMODERU");

@@ -419,6 +419,27 @@ static class TestWindow
                         throw new Exception("Joined conversion did not commit");
                     editor.Clear();
                     Console.WriteLine("PASS: WPF Shift+arrows join and shrink 東京大学, click and commit 東京大學");
+                    foreach (var (raw, head, tail) in new[] { ("kakuni", "核", "に"), ("kaku2", "書く", "2") })
+                    {
+                        Type(raw);
+                        KeyDown(Key.Right);
+                        await Target(head, 0, "角");
+                        choices.Children.OfType<Button>().Single(b => AutomationProperties.GetName(b) == "角")
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        await Target("角", 0, "かく");
+                        KeyDown(Key.Right, shift: true);
+                        await Target("角" + tail, 0, "角煮");
+                        KanaFirst(choices, "かくに", "カクニ");
+                        KeyDown(Key.Left, shift: true);
+                        await Target("角", 0, "かく");
+                        KeyDown(Key.Right, shift: true);
+                        KeyDown(Key.Space);
+                        await Target("角煮", 0, "かくに");
+                        KeyDown(Key.Return);
+                        await Expect("角煮");
+                        editor.Clear();
+                    }
+                    Console.WriteLine("PASS: WPF extend from the open 角 menu to 角に or 角2 and commit 角煮");
                     Type("tenbunosai");
                     await Expect("天賦の才");
                     KeyDown(Key.Right);

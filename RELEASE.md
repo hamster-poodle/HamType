@@ -1,10 +1,17 @@
-# HamType 0.1.0 Preview 24
+# HamType 0.1.0 Preview 25
 
-**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.24/HamType-0.1.0-preview.24-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.24/HamType-0.1.0-preview.24-Windows-x64.zip.sha256)
+**[HamType単体版（x64・ZIP）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.25/HamType-0.1.0-preview.25-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.25/HamType-0.1.0-preview.25-Windows-x64.zip.sha256)
 
-**[最新のセット版（HamType Preview 24 ＋ KoeType Beta 19）](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.19/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.19/HamType-KoeType-Windows-x64.zip.sha256)
+**[HamType Preview 25 ＋ KoeType Beta 20 セット版](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.20/HamType-KoeType-Windows-x64.zip)** · [SHA-256](https://github.com/hamster-poodle/KoeType/releases/download/v1.0.1-beta.20/HamType-KoeType-Windows-x64.zip.sha256)
 
-[Preview 24公開時のセット版（KoeType Beta 18）](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.24/HamType-KoeType-Windows-x64.zip) · [SHA-256](https://github.com/hamster-poodle/HamType/releases/download/v0.1.0-preview.24/HamType-KoeType-Windows-x64.zip.sha256)
+## 助詞や単独数字までまとめて範囲変換
+
+未確定時に **← / →** で文節を選び、**Shift + →** で次の助詞や単独数字も範囲の端に含められます（左側へ広げるなら **Shift + ←**、逆方向で縮小）。**Shift + →** は先頭からも開始できます。
+
+- たとえば「角2」「角に」「核に」と変換されたときは、「角」や「核」を選んで **Shift + →** でまとめ、**Space** で「角煮」、**Enter** で確定できます
+- 範囲を広げる操作だけでは表記は変わりません
+- まとめて変換した部分は個人辞書（要注意語）に自動登録されません
+- 数字だけの入力やURLでは、入力先のアプリにキーを渡します
 
 ## 数字・小数の括弧入力と変換
 
@@ -43,4 +50,4 @@ Windows 11 x64と日本語言語機能が必要です。変換モデルと.NET 1
 
 **削除**は別の入力方式に切り替えてから `Uninstall.cmd` を実行します。設定と辞書は残ります。
 
-[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.24/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.24/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)
+[使い方・動作環境](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.25/GUIDE.md) · [English](https://github.com/hamster-poodle/HamType/blob/v0.1.0-preview.25/GUIDE.md#english-quick-start) · [不具合の報告](https://github.com/hamster-poodle/HamType/issues)

@@ -117,6 +117,8 @@ public sealed class WordBook
                 if (kana.Length > index.LongestKey && display.Length > index.LongestKey) break;
                 if (j > i && words[j] is { InExpression: true, Reading: "きょう" or "きょうよ" }) spansDays = true;
                 if (Candidates(kana, display) is not { } localGroup) continue;
+                // A learned spelling (e.g. に → 2) must not turn typed numbers into words.
+                if (localGroup.Length > 1 && !char.IsAsciiLetter(kana[0]) && kana.Any(char.IsDigit)) continue;
                 // Learned alternatives must not rejoin the dates. Keep looking for longer fixed entries.
                 if (spansDays && localGroup.Length > 1) continue;
                 if (localGroup.Length == 1)

@@ -302,10 +302,16 @@ try
     Check(campus.Options.Contains("とうきょうだいがく") && campus.Options.Contains("東京大學"), "Combined dictionary lookup");
     Focus(await Type(Composer.ExtendLeft.ToString()), "東京大学", "東京", 0);
     session.Reset();
-    var three = await Type("kyounotenkihaame" + Composer.ExtendRight + Composer.ExtendRight);
-    Focus(three, "今日の天気は雨", "今日の天気は雨", 0);
-    Focus(await Type(Composer.ExtendLeft.ToString()), three.Live, "今日の天気", 0);
-    Focus(await Type(Composer.Right.ToString()), three.Live, "天気", 3);
+    const string weather = "今日の天気は雨";
+    Focus(await Type("kyounotenkihaame" + Composer.ExtendRight), weather, "今日の", 0);
+    foreach (string part in new[] { "今日の天気", "今日の天気は", weather })
+        Focus(await Type(Composer.ExtendRight.ToString()), weather, part, 0);
+    foreach (string part in new[] { "今日の天気は", "今日の天気", "今日の", "今日" })
+        Focus(await Type(Composer.ExtendLeft.ToString()), weather, part, 0);
+    Focus(await Type(Composer.Right.ToString()), weather, "天気", 3);
+    Focus(await Type(Composer.ExtendLeft.ToString()), weather, "の天気", 2);
+    Focus(await Type(Composer.ExtendLeft.ToString()), weather, "今日の天気", 0);
+    Focus(await Type(Composer.Right.ToString()), weather, "天気", 3);
     session.Reset();
     foreach (char arrow in new[] { Composer.ExtendRight, Composer.ExtendLeft })
     {
@@ -342,6 +348,63 @@ try
     Check((await Type("unnei" + Composer.ExtendRight)).Options.Contains("運営"), "Alternate reading for another word");
     session.Reset();
     Console.WriteLine("PASS: Shift+arrows join and shrink clauses without learning fragments");
+
+    var beforeJoin = File.ReadAllBytes(local);
+    foreach (var (raw, head, tail) in new[] { ("kakuni", "核", "に"), ("kaku2", "書く", "2") })
+    {
+        foreach (char arrow in new[] { Composer.ExtendRight, Composer.ExtendLeft })
+        {
+            var whole = await Type(raw + arrow);
+            Focus(whole, head + tail, head + tail, 0);
+            Check(whole.Options is ["かくに", "カクニ", _, "角煮", ..], $"Missing whole reading: {raw}");
+            Focus(await Type(" "), "角煮", "角煮", 0);
+            Check(!session.HasLiveCorrections && (await Type("\r")).Commit == "角煮", $"Commit {raw}");
+        }
+        var first = await Type(raw + Composer.Right);
+        Focus(first, head + tail, head, 0);
+        Focus(await Type(Composer.Left.ToString()), head + tail, head, 0);
+        int corner = Array.IndexOf(first.Options, "角");
+        Check(corner >= 0, $"Missing 角 for {raw}");
+        Focus(await Type(((char)(Composer.FirstCandidate + corner)).ToString()), "角" + tail, "角", 0);
+        Focus(await Type(Composer.ExtendRight.ToString()), "角" + tail, "角" + tail, 0);
+        Focus(await Type(Composer.ExtendLeft.ToString()), "角" + tail, "角", 0);
+        Focus(await Type(Composer.ExtendRight + " "), "角煮", "角煮", 0);
+        Focus(await Type(Composer.ExtendLeft.ToString()), "角" + tail, "角", 0);
+        Focus(await Type(Composer.ExtendRight + " "), "角煮", "角煮", 0);
+        Check((await Type("wotaberu.\r")).Commit == "角煮を食べる。", $"Lost joined spelling after {raw}");
+        Check((await Type(raw + Composer.ExtendRight + " " + Composer.Latin + "\r")).Commit == raw, $"Lost keys: {raw}");
+    }
+    Focus(await Type("kakunisuru" + Composer.Right + Composer.ExtendRight), "核にする", "核に", 0);
+    Focus(await Type(" "), "角煮する", "角煮", 0);
+    session.Reset();
+    Check((await Type("kakunisuru\r")).Commit == "核にする", "Converted a normal particle");
+    Check((await Type("kakuninn\r")).Commit == "確認", "Changed the prefix of a longer word");
+    Check((await Type("butanokakuni\r")).Commit == "豚の角煮", "Lost automatic 角煮 in context");
+    Focus(await Type("sorani" + Composer.Right + Composer.ExtendRight), "空に", "空に", 0);
+    session.Reset();
+    var leading = await Type("2kai" + Composer.ExtendRight);
+    Focus(leading, leading.Live, leading.Live, 0);
+    Check(leading.Options[0] == "にかい" && leading.Options.Contains("二階"), "Leading digit lookup");
+    session.Reset();
+    foreach (string suffix in new[] { "22", "2.5", "2/3", "2,345", "2,3", "2-3", "2gatsu3nichi", "2AI", "AI2" })
+    {
+        var number = await Type("kaku" + suffix);
+        Focus(await Type(Composer.ExtendRight.ToString()), number.Live, "書く", 0);
+        session.Reset();
+    }
+    await engine.ConvertAsync("かくに");
+    Check(beforeJoin.SequenceEqual(File.ReadAllBytes(local)), "Learned a fragment of a joined phrase");
+    WordBook.Save(local, [new("かく", ["核", "角"]), new("に", ["に", "2"])]);
+    Focus(await Type("kakuni" + Composer.Right + " " + Composer.Right + "  "), "角2", "2", 1);
+    Focus(await Type(Composer.ExtendLeft + " "), "角煮", "角煮", 0);
+    Check(!session.HasLiveCorrections && (await Type("\r")).Commit == "角煮", "Learned a converted digit");
+    Focus(await Type("kaku2" + Composer.Left), "書く2", "書く", 0);
+    session.Reset();
+    WordBook.Save(local, [new("かく", ["核"])]);
+    Check(!(await Type("kakuni" + Composer.ExtendRight)).Choosing, "Extended across a fixed spelling");
+    WordBook.Save(local, WordBook.Examples);
+    session.Reset();
+    Console.WriteLine("PASS: Shift includes particles and isolated digits; 角に and 角2 convert to 角煮");
 
     // Windows splits てん + ぶ. Corrections learned for those fragments
     // must not prevent selecting the whole noun or the following 才.

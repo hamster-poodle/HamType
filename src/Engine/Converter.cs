@@ -11,7 +11,9 @@ public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateSt
     internal PartKind Kind { get; init; }
     internal bool Common { get; init; }
     internal bool InExpression { get; init; }
-    internal bool IsRange { get; init; }
+    // A joined reading can sound out a digit. Kana always indexes the original input.
+    internal string? RangeKana { get; init; }
+    internal bool IsRange => RangeKana != null;
     internal string? BeforeChoice { get; init; }
     // Different readings of the same keys are not homophones. Joining them
     // in the shared dictionary would also affect explicit tan'i and dictation.
@@ -23,9 +25,9 @@ public sealed record Part(string Kana, string[] Forms, int Pick, int CandidateSt
 
     internal Part WithOptions(IReadOnlyList<string> options, string selected)
     {
-        var forms = WindowsCandidates.Menu(Kana, selected, Forms, options);
+        var forms = WindowsCandidates.Menu(RangeKana ?? Kana, selected, Forms, options);
         if (forms.Length > 64) Array.Resize(ref forms, 64); // TSF click indices
-        return new(Kana, forms, Array.IndexOf(forms, selected), forms.Length) { IsRange = IsRange };
+        return new(Kana, forms, Array.IndexOf(forms, selected), forms.Length) { RangeKana = RangeKana };
     }
 }
 
@@ -88,7 +90,7 @@ public sealed class Converter : IDisposable
 
     internal async Task<IReadOnlyList<string>> RangeCandidates(Part range)
     {
-        string kana = range.Kana;
+        string kana = range.RangeKana!;
         // Try each ambiguous nn + vowel boundary separately. Preserve the
         // Windows list for the original reading as well as the alternate.
         var original = Candidates(kana);
@@ -248,7 +250,7 @@ public sealed class Converter : IDisposable
         {
             if (parts[i] is { Kana: "はんねい", Value: "反映" or "繁栄", Kind: PartKind.Word } joined)
             {
-                parts[i] = joined with { Forms = ["反映", "繁栄"], Pick = joined.Value == "繁栄" ? 1 : 0, IsRange = true };
+                parts[i] = joined with { Forms = ["反映", "繁栄"], Pick = joined.Value == "繁栄" ? 1 : 0, RangeKana = joined.Kana };
                 continue;
             }
             if (parts[i] is not { Kana: "たんに", Kind: PartKind.Word or PartKind.Phrase }) continue;
